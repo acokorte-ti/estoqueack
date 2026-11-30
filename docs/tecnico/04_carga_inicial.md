@@ -61,7 +61,7 @@ Gravidade: **BLOQUEIA** (a linha não entra), **REVISAR** (entra, mas o Fabiano 
 ## 5. Paridade RJ × Itu e arquivo de correções (2026-11-11, R049, P28, P29)
 
 - **Paridade:** o lote RJ (no Rio e em Itu) entra **sem código do Mega**. A carga só classifica cada material RJ contra as linhas de Itu (Estoque Geral com código) pela chave `medidas.chave_material`: liga (1.2344 = H13, 1.2379 = D2; MOD é outra liga), formato, seção, comprimento informado (com faixa) e múltiplo. Linha da ESTOQUE 2026 sem comprimento usa o comprimento do HISTORICO do mesmo contêiner (P29). Relatório: abas "Paridade RJ x Itu", "Comprimento do HISTORICO" e "Correções aplicadas".
-- **Estoque Geral:** qualquer `Materia Prima Geral*.xlsx` na pasta (um só).
+- **Estoque Geral:** qualquer `Materia Prima Geral*.xlsx` na pasta (um só). DESCRIÇÃO com erro do Excel (`#N/A` do PROCV quando o código sai da aba "estoque atual", como nas 21 linhas da planilha de 24/11) usa a descrição do Mega para o código (pendência `DESCRICAO_DO_MEGA`); sem ela, a linha fica de fora (`DESCRICAO_COM_ERRO`). Antes, essas linhas viravam liga e material "#N/A".
 - **Correções respondidas que a planilha não vai receber:** arquivo JSON **fora do repositório** (no PC: `Documents\projeto-controle_mp\carga\correcoes_carga.json`; no servidor, junto das planilhas), passado com `--correcoes`:
 
 ```json

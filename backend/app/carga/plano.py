@@ -324,6 +324,7 @@ def montar(ctx: Contexto, estoque: list[P.LinhaEstoque2026], historico: list[dic
     global _MESMA_LINHA
     _MESMA_LINHA = ctx.mesma_linha
     pl = Plano(data_mega=ctx.data_mega)
+    geral = _descricao_com_erro(pl, ctx, geral)
     # v3.11 §10.9: correções respondidas (arquivo --correcoes) antes de tudo; a planilha não muda (vai para a nota)
     corte = C.aplicar_corte_planilha1(pl, ctx.correcoes, corte)
     corte = _prazos(pl, corte)
@@ -347,6 +348,30 @@ def montar(ctx: Contexto, estoque: list[P.LinhaEstoque2026], historico: list[dic
     _ops_mal_digitadas(pl, ctx, estoque, corte)
     _conferencias(pl, estoque, geral, corte, sas)
     return pl
+
+
+ERROS_EXCEL = {"#N/A", "#REF!", "#VALUE!", "#DIV/0!", "#NAME?", "#NULL!", "#NUM!"}
+
+
+def _descricao_com_erro(pl: Plano, ctx: Contexto, geral: list[P.LinhaGeral]) -> list[P.LinhaGeral]:
+    """A DESCRIÇÃO do Estoque Geral é um PROCV na aba 'estoque atual' (relatório do Mega), que dá #N/A quando o código
+    sai do relatório (saldo zero). Planilha de 24/11: 21 linhas assim, que viravam liga e material "#N/A". Vale a
+    descrição do Mega para o mesmo código; sem ela, a linha fica de fora."""
+    out = []
+    for g in geral:
+        if g.descricao.strip().upper() not in ERROS_EXCEL:
+            out.append(g)
+            continue
+        desc = (ctx.mega_saldo.get(g.codigo) or {}).get("descricao") if g.codigo else None
+        if desc and desc.strip():
+            pl.pend("DESCRICAO_DO_MEGA", "INFO", f"Código {g.codigo}: a DESCRIÇÃO do Estoque Geral está "
+                    f"\"{g.descricao}\"; vale a do Mega (\"{desc.strip()}\").", g.origem)
+            out.append(dataclasses.replace(g, descricao=desc.strip()))
+        else:
+            cod = f" (código {g.codigo})" if g.codigo else ""
+            pl.pend("DESCRICAO_COM_ERRO", "REVISAR", f"Linha do Estoque Geral{cod} com DESCRIÇÃO \"{g.descricao}\" e "
+                    "sem descrição no Mega: fica de fora.", g.origem)
+    return out
 
 
 def _catalogo_geral(pl: Plano, ctx: Contexto, geral: list[P.LinhaGeral]) -> None:

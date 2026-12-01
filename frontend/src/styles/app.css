@@ -214,6 +214,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--foco); outline: 
 input[type="radio"], input[type="checkbox"] { min-height: 0; width: 1.125rem; height: 1.125rem; accent-color: var(--aco-preto); margin: 0; }
 .erro { color: var(--bloqueio); background: var(--bloqueio-fundo); border-left: 4px solid var(--bloqueio); border-radius: 0 var(--raio) var(--raio) 0; padding: var(--esp-3) var(--esp-4); font-size: 0.9375rem; margin-bottom: var(--esp-4); }
 .dica { color: var(--aco-medio); font-size: var(--t-pequeno); font-weight: 400; }
+/* campo obrigatório: etiqueta no rótulo; tracejado amarelo enquanto falta preencher; o que falta, ao lado do botão */
+.obrigatorio { margin-left: 4px; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ciencia); }
+input.falta { border-style: dashed; border-color: var(--ciencia-borda); background: var(--ciencia-fundo); }
+input.falta:focus { border-style: solid; border-color: var(--foco); }
+.faltam { flex: 1 1 16rem; color: var(--ciencia); font-size: var(--t-pequeno); font-weight: 600; }
 
 /* Caixa de marcar com área de toque grande (o rótulo inteiro é clicável) */
 .marcar {
@@ -562,7 +567,7 @@ label.secundario:focus-within { outline: 2px solid var(--aco-preto); outline-off
 .campo-sa.vazio { border-style: dashed; border-color: var(--ciencia-borda); background: var(--ciencia-fundo); }
 .campo-sa .rotulo-campo { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--t-pequeno); font-weight: 700; color: var(--aco-preto); }
 .campo-sa .rotulo-campo .sugerido { margin-left: 0; }
-.campo-sa .obrigatorio { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ciencia); }
+.campo-sa .obrigatorio { margin-left: 0; }
 .campo-sa .campo-linha { display: flex; gap: 8px; }
 .campo-sa .campo-linha input { flex: 1 1 5rem; width: 100%; font-family: var(--f-mono); background: var(--branco); }
 .campo-sa .campo-linha button { min-height: var(--toque); flex: none; }

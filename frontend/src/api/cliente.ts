@@ -60,6 +60,11 @@ interface ErroCampo { loc?: (string | number)[]; type?: string }
 const NOME_CAMPO: Record<string, string> = {
   login: "Login", nome: "Nome completo", email: "E-mail", senha: "Senha", nova_senha: "Nova senha",
   identificador: "Login ou e-mail", perfil: "Perfil", planta: "Planta",
+  // corte em Itu (2026-12-01): nome da tela, não o da API
+  op: "OP", lote_id: "Lote", consumo_kg: "Consumo da OP (kg)", sobra_kg: "Sobra (kg)", pecas: "Peças produzidas (número inteiro)",
+  peso_usado_kg: "Peso do material usado (kg)", data_corte: "Data do corte", observacao: "Observação",
+  sobra_espessura_mm: "Espessura da sobra (mm)", sobra_largura_mm: "Largura da sobra (mm)", sobra_diametro_mm: "Diâmetro da sobra (mm)",
+  conferi_regra_reto: "Conferi a regra do RETO",
 };
 const MSG_CAMPO: Record<string, string> = {
   login: "Login: use nome.sobrenome, em minúsculas e sem acento (ex.: fabiano.camargo).",

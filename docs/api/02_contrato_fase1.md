@@ -186,7 +186,7 @@ Vale quando `sobra_kg > 0` e `sobra_na_bitola: false` (sobra na bitola continua 
 
 - **Placa/blooming** (lote `RETANGULAR` ou `RETO`): `sobra_espessura_mm` (E) e `sobra_largura_mm` (L) obrigatórios. E ≤ `RETO_ESP_LIMITE` (50) e L < `RETO_LARG_MAX_ATE_LIMITE` (200), ou E > 50 e L < `RETO_LARG_MAX_ACIMA` (250) → **RETO** (como antes: lote RETO filho, `GERA_RETO`, transferência no "Fazer no Mega"); senão → **lote novo** com a medida E × L (tipo `SOBRA`, mesma liga e contêiner, filho do lote de origem, movimento `GERA_SOBRA`, no mesmo estoque). E e L valem como digitados (E > L só avisa).
 - **Redondo:** a regra não se aplica [P35(d)]. `sobra_vai_para_reto` obrigatório (true = RETO; false = lote novo com `sobra_diametro_mm`, obrigatório nesse caso).
-- **`conferi_regra_reto: true`** obrigatório (caixa "Conferi a regra do RETO") nos dois casos.
+- **`conferi_regra_reto: true`** obrigatório (caixa "Conferi a regra do RETO") nos dois casos. Sem sobra fora da bitola o campo é ignorado; `null` ou ausente vale como caixa não marcada (2026-12-01: `null` dava 422 e travava todo corte em Itu sem sobra fora da bitola).
 - Ocorrências novas: `MEDIDA_SOBRA_OBRIGATORIA` (ERRO), `SOBRA_DESTINO_OBRIGATORIO` (ERRO, redondo sem escolha), `REGRA_RETO_NAO_CONFERIDA` (ERRO, caixa desmarcada), `REGRA_RETO` (ALERTA, placa: texto da regra + resultado; `dados.destino`), `MEDIDA_SOBRA_INVERTIDA` (ALERTA, E > L).
 - `resultado.regra_reto` (null sem sobra fora da bitola), para a tela mostrar a regra e o resultado **antes de gravar**:
 

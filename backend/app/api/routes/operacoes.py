@@ -51,13 +51,15 @@ class CorteItuCorpo(BaseModel):
     sobra_largura_mm: float | None = Field(None, gt=0, description="L da sobra (placa/blooming)")
     sobra_diametro_mm: float | None = Field(None, gt=0, description="Ø da sobra de redondo que vira lote novo")
     sobra_vai_para_reto: bool | None = Field(None, description="Redondo: escolha do operador")
-    conferi_regra_reto: bool = Field(False, description="Caixa \"Conferi a regra do RETO\"")
+    # a tela manda null quando não há sobra fora da bitola (caixa não aparece): vale como não marcada (2026-12-01)
+    conferi_regra_reto: bool | None = Field(False, description="Caixa \"Conferi a regra do RETO\" (null = não marcada)")
     confirmacoes: dict[str, str] = Field(default_factory=dict)
 
 
 def _ci(c: CorteItuCorpo) -> corte_itu.CorteItuEntrada:
     d = c.model_dump()
     d["op_manual"] = c.op_manual.model_dump() if c.op_manual else None
+    d["conferi_regra_reto"] = bool(c.conferi_regra_reto)
     return corte_itu.CorteItuEntrada(**d)
 
 

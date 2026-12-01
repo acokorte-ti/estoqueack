@@ -30,6 +30,9 @@ const limiteDe = (pctLim: number) => (pctLim >= 8 ? "para material do RJ" : "par
 const mm = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 /** Ocorrências que o quadro da regra do RETO já mostra (não repetir no painel). */
 const NO_QUADRO_RETO = ["REGRA_RETO_NAO_CONFERIDA", "REGRA_RETO"];
+/** Campo obrigatório: etiqueta no rótulo e tracejado amarelo enquanto estiver vazio (Eduardo, 2026-12-01). */
+const Obrig = () => <span className="obrigatorio">obrigatório</span>;
+const listaBr = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
 
 /** Frase curta com os números que a API devolveu: "Espessura 30 mm (até 50) e largura 180 mm (menor que 200): vai para RETO." */
 function fraseReto(r: RegraReto): string | null {
@@ -108,10 +111,17 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
     sobra_largura_mm: sobraFora && !redondo ? num(f.larg) ?? null : null,
     sobra_vai_para_reto: sobraFora && redondo ? f.paraReto : null,
     sobra_diametro_mm: sobraFora && redondo && f.paraReto === false ? num(f.diam) ?? null : null,
-    conferi_regra_reto: sobraFora ? conferi : null,
+    // sem sobra fora da bitola a caixa não aparece: vai false (null dava 422 "Confira o campo conferi_regra_reto")
+    conferi_regra_reto: sobraFora ? conferi : false,
     confirmacoes: c,
   });
   const pronto = !!op && !!lote && (num(f.consumo) ?? 0) > 0 && medidaOk;
+  const semConsumo = !((num(f.consumo) ?? 0) > 0);
+  const semEsp = sobraFora && !((num(f.esp) ?? 0) > 0);
+  const semLarg = sobraFora && !((num(f.larg) ?? 0) > 0);
+  // o que falta para "Conferir corte" sair do cinza, dito ao lado do botão
+  const faltam = [!op && "a OP", !lote && "o lote", semConsumo && "Consumo da OP (kg, balança)",
+    semEsp && "Espessura da sobra", semLarg && "Largura da sobra"].filter((x): x is string => !!x);
 
   async function conferir() {
     setErro("");
@@ -175,6 +185,7 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
 
   const acoes = (
     <>
+      {!v && !pronto && faltam.length > 0 && <span className="faltam" role="status">Para conferir, preencha: {listaBr(faltam)}.</span>}
       {voltar && <button className="secundario" onClick={voltar} disabled={ocupado}>Voltar</button>}
       {!v ? (
         <button className="primario" disabled={!pronto || ocupado} onClick={() => void conferir()}>{ocupado ? "Conferindo…" : "Conferir corte"}</button>
@@ -200,7 +211,7 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
         {previsto ? <p className="dica">Peso previsto: {kg(previsto)} kg. Tolerância: {pct(limitePadrao(lote))} {limiteDe(limitePadrao(lote))}.</p> : null}
         <div className="grade-form">
           <label>Peças produzidas<input inputMode="numeric" value={f.pecas} onChange={(e) => mudar({ pecas: e.target.value })} /></label>
-          <label>Consumo da OP (kg, balança)<input inputMode="decimal" className="campo-grande" value={f.consumo} onChange={(e) => mudar({ consumo: e.target.value })} /></label>
+          <label><span>Consumo da OP (kg, balança) <Obrig /></span><input inputMode="decimal" required aria-required className={semConsumo ? "campo-grande falta" : "campo-grande"} value={f.consumo} onChange={(e) => mudar({ consumo: e.target.value })} /></label>
           <label>Sobra (kg, balança)<input inputMode="decimal" className="campo-grande" value={f.sobra} onChange={(e) => mudar({ sobra: e.target.value })} placeholder="0" /></label>
         </div>
         {(num(f.sobra) ?? 0) > 0 && redondo && (
@@ -233,8 +244,8 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
             ) : (
               <>
                 <div className="grade-form">
-                  <label>Espessura da sobra (mm)<input inputMode="decimal" className="campo-grande" value={f.esp} onChange={(e) => mudar({ esp: e.target.value })} /></label>
-                  <label>Largura da sobra (mm)<input inputMode="decimal" className="campo-grande" value={f.larg} onChange={(e) => mudar({ larg: e.target.value })} /></label>
+                  <label><span>Espessura da sobra (mm) <Obrig /></span><input inputMode="decimal" required aria-required className={semEsp ? "campo-grande falta" : "campo-grande"} value={f.esp} onChange={(e) => mudar({ esp: e.target.value })} /></label>
+                  <label><span>Largura da sobra (mm) <Obrig /></span><input inputMode="decimal" required aria-required className={semLarg ? "campo-grande falta" : "campo-grande"} value={f.larg} onChange={(e) => mudar({ larg: e.target.value })} /></label>
                 </div>
                 <p className="dica">
                   {regra?.texto_regra ?? "Regra do RETO: espessura até 50 mm → largura abaixo de 200 mm; espessura acima de 50 mm → largura abaixo de 250 mm."}

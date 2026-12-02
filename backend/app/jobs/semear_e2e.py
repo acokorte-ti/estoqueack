@@ -28,8 +28,10 @@ USUARIOS = (  # login, nome, perfil, planta
     ("teste.admin", "Admin Teste", "ADMIN", "ITU"),
 )
 
-# Lotes da semente (o lote RJ no Rio nasce na tela, no caminho "a" da Entrada por NF)
+# Lotes da semente (o lote RJ no Rio do caminho a–g nasce na tela, no "a" da Entrada por NF; o 70×610 é o da peça
+# inteira, caminho i)
 CT_RJ_EM_ITU = "TSTITU01"
+CT_RJ_70 = "TSTRJ70"
 MEGA_60X400 = 990060
 MEGA_70X450 = 990070
 MEGA_RETO_H13 = 990900
@@ -41,6 +43,7 @@ OPS = (
     (900201, 880201, "PECA TESTE 35X280X150MM", 1, ("SA", 990502)),         # h: corte em Itu de lote RJ em Itu
     (900301, 880301, "PECA TESTE 55X380X120MM", 1, ("MP", MEGA_60X400)),    # h: Estoque Mega, sem sobra
     (900302, 880302, "PECA TESTE 65X440X100MM", 1, ("MP", MEGA_70X450)),    # h: Estoque Mega, sobra fora da bitola
+    (900401, 880401, "PECA TESTE 60X580X300MM", 1, ("SA", 990503)),         # i: peça inteira do RJ 70×610 → Itu
 )
 
 
@@ -89,18 +92,20 @@ def semear() -> dict:
         db.add(h13)
         db.flush()
         b40 = ItemMP(descricao="H13 40X300", liga_id=h13.id, formato="RETANGULAR", espessura=40, largura=300)
+        b70 = ItemMP(descricao="H13 70X610", liga_id=h13.id, formato="RETANGULAR", espessura=70, largura=610)
         m60 = ItemMP(descricao="IMP-H13 60X400MM", liga_id=h13.id, formato="RETANGULAR", espessura=60, largura=400,
                      codigo_mega=MEGA_60X400)
         m70 = ItemMP(descricao="IMP-H13 70X450MM", liga_id=h13.id, formato="RETANGULAR", espessura=70, largura=450,
                      codigo_mega=MEGA_70X450)
         reto = ItemMP(descricao="IMP-H13 RETO", liga_id=h13.id, formato="RETO", codigo_mega=MEGA_RETO_H13)
-        ct = Conteiner(codigo=CT_RJ_EM_ITU)
-        db.add_all([b40, m60, m70, reto, ct])
+        ct, ct70 = Conteiner(codigo=CT_RJ_EM_ITU), Conteiner(codigo=CT_RJ_70)
+        db.add_all([b40, b70, m60, m70, reto, ct, ct70])
         db.flush()
         lotes = {}
         for nome, item, conteiner, kg, pf, lf in (("rj_em_itu", b40, ct.id, 300, "RJ", "ITU"),
                                                   ("mega_60x400", m60, None, 600, "ITU", "ITU"),
-                                                  ("mega_70x450", m70, None, 800, "ITU", "ITU")):
+                                                  ("mega_70x450", m70, None, 800, "ITU", "ITU"),
+                                                  ("rj_70x610", b70, ct70.id, 3000, "RJ", "RJ")):
             lote = mov.criar_lote(db, item=item, planta_fiscal=pf, local_fisico=lf, conteiner_id=conteiner,
                                   peso_inicial_kg=kg)
             mov.lancar(db, lote, "SALDO_INICIAL", kg, usuario_id=None)

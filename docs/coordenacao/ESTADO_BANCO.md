@@ -2,9 +2,11 @@
 
 Chat **BANCO E TESTES**, braço do TÉCNICO (BACKEND 2). Escopo: fechar as definições de banco (Mega e PostgreSQL) e os testes que faltam para a implantação da Fase 1 (sem data: vale a ordem das etapas e o go/no-go). Não mexe em fluxo de tela nem em regra de negócio; o que depende de outra frente vira pedido em `PEDIDOS.md`.
 
-Atualizado: 2026-11-17 pelo chat BANCO E TESTES (recarga de 17/11, R061, ver §5e).
+Atualizado: 2026-12-02 (matriz de cortes); antes, 2026-11-17 pelo chat BANCO E TESTES (recarga de 17/11, R061, ver §5e).
 
 ## Situação em uma frase
+
+**2026-12-02 (matriz de cortes, pedido do Eduardo):** `backend/tests/test_v332_matriz_cortes.py`, 42 cenários pela API: A (um lote, 5 %, dois lotes no pedido com bitolas diferentes, mesmo lote para duas OPs, saldo já reservado, troca/divisão no RJ, parcial em dois COPs, fim de lote, estorno, entrada por NF), B (peça inteira 7 %/10 %/em branco/−30 %, sobra na bitola, RETO, lote novo, barra leve/maior que o saldo, novo corte da mesma barra e outra OP, duas barras do mesmo lote), B2 (sem sobra, na bitola, RETO e lote novo acima e até 50 mm, 7 %/9 %, em branco, redondo, RETO para outra OP, mesmo lote duas OPs com a mesma NF), C (idem com 4 %/6 %, transferência para RETO, validações, reserva) e consumo misto; cada um termina conferindo saldo = soma dos movimentos, nenhum negativo, RJ sem código Mega e SA por item de COP/corte B2. Pelas telas: `peca-inteira.spec.ts` (i1–i7, peça inteira do pedido ao peso real pelo Painel); achou o `num()` da tela recusando "1.288,0" (corrigido em `frontend/src/api/cliente.ts`).
 
 **2026-12-02:** ponta a ponta **pelas telas** em `deploy/e2e/telas/` (Playwright 1.65.1 + Chrome instalado): caminho do RJ a–g (NF → pedido → corte RJ → COP → SA → NF/envio → recebimento) e corte em Itu h1–h3 (RJ em Itu e Estoque Mega sem sobra fora da bitola, e sobra fora com "Conferi a regra do RETO"), 12 testes verdes 2× seguidas (~35 s). Ambiente descartável: SQLite + `app/jobs/semear_e2e.py` + Mega falso (`MEGA_FALSO`, recusado fora de `APP_ENV=e2e`). Falta a coordenação pôr o job `telas` no CI.
 

@@ -137,7 +137,13 @@ export const ESTOQUE_NOME: Record<string, string> = {
 export const data = (iso: string | null | undefined) =>
   iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("pt-BR") : "—";
 
-export const num = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")));
+/** Número digitado. Aceita o formato que a tela mostra, com milhar: "1.288,5" → 1288.5 (antes virava NaN e o botão
+ * ficava cinza, achado no teste da peça inteira de 2026-12-02). Só vírgula ou só ponto: decimal, como sempre. */
+export const num = (s: string) => {
+  const t = s.trim();
+  if (t === "") return undefined;
+  return Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+};
 
 export type Perfil = "ADMIN" | "ESTOQUE" | "OPERACAO_RJ" | "ANALISE" | "FINANCEIRO";
 

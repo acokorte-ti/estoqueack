@@ -1,7 +1,7 @@
 /**
  * Corte em Itu pelas telas ("Pedir corte" com lote que já está em Itu → lançamento do corte, T13), Estoque Itu:
  *   h1. lote RJ em Itu, sobra que fica no lote (sem sobra fora da bitola)        ← o caso que quebrou em 01/12
- *   h2. lote do Estoque Mega, sem sobra                                          ← o caso que quebrou em 01/12
+ *   h2. lote do Estoque Mega, sem sobra e com o consumo em branco (vale o previsto, Eduardo 2026-12-02) ← quebrou em 01/12
  *   h3. lote do Estoque Mega, sobra fora da bitola marcando "Conferi a regra do RETO"
  * Em 01/12 a tela mandava `conferi_regra_reto: null` quando não havia sobra fora da bitola, a API exigia bool e todo
  * corte em Itu desses dois tipos parava em "Confira o campo …" (duas semanas sem gravar). A vigia de apoio.ts reprova
@@ -33,9 +33,10 @@ async function abrirCorteEmItu(page: Page, op: number, lote: RegExp): Promise<{ 
   return { previsto, codigo: codigo as string };
 }
 
-/** Consumo = previsto (dentro da tolerância), sobra e o peso do material usado (perda de 1 kg, abaixo dos 6 %). */
-async function preencherCorte(page: Page, consumo: number, sobra: number, usado: number): Promise<void> {
-  await page.getByLabel(/Consumo da OP \(kg, balança\)/).fill(kgBr(consumo));
+/** Consumo = previsto (dentro da tolerância; null = em branco, vale o previsto), sobra e o peso do material usado
+ * (perda de 1 kg, abaixo dos 6 %). */
+async function preencherCorte(page: Page, consumo: number | null, sobra: number, usado: number): Promise<void> {
+  if (consumo !== null) await page.getByLabel(/Consumo da OP \(kg, balança\)/).fill(kgBr(consumo));
   if (sobra > 0) await page.getByLabel("Sobra (kg, balança)").fill(kgBr(sobra));
   await page.getByText("Peso do material usado, data e observação").click();
   await page.getByLabel("Peso do material usado (kg)").fill(kgBr(usado));
@@ -83,9 +84,11 @@ test.describe("Corte em Itu pelas telas (h)", () => {
   test("h2. lote do Estoque Mega sem sobra: grava e mostra o \"Fazer no Mega\"", async ({ page }) => {
     const { previsto, codigo } = await abrirCorteEmItu(page, OP_MEGA, new RegExp(`código Mega ${MEGA_60X400}`));
     const usado = previsto + 1;
-    await preencherCorte(page, previsto, 0, usado);
+    await preencherCorte(page, null, 0, usado);          // consumo em branco: não é mais obrigatório
+    await expect(page.getByText(`Em branco, baixa o peso previsto (${kgBr(previsto)} kg).`)).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "Conferi a regra do RETO" })).toHaveCount(0);
     await conferir(page);
+    await expect(page.getByText(`Consumo da OP sem pesagem: vale o peso previsto, ${kgBr(previsto)} kg.`, { exact: false })).toBeVisible();
     const saldo = 600 - previsto - 1;
     await expect(page.getByText(`Lote ${codigo} passa de ${kgBr(600)} kg para ${kgBr(saldo)} kg.`, { exact: false })).toBeVisible();
 

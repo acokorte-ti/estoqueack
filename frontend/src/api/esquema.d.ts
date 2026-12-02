@@ -2154,8 +2154,11 @@ export interface components {
             confirmacoes?: {
                 [key: string]: string;
             };
-            /** Consumo Kg */
-            consumo_kg: number;
+            /**
+             * Consumo Kg
+             * @description Consumo da OP (kg, balança); null = peso previsto
+             */
+            consumo_kg?: number | null;
             /**
              * Consumo Misto
              * @description Parte de Itu de uma OP com consumo Itu + RJ [P26]

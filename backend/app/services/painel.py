@@ -175,10 +175,12 @@ def pendencias_analise(db: Session) -> list[dict]:
 
 
 def pendencias_financeiro(db: Session) -> list[dict]:
-    """Perfil Financeiro (spec v3.21 T03): os SAs que esperam o R$/kg do precificador (SA da carga fica como veio).
-    Os já achados no Mega (só falta o R$/kg para fechar e liberar a NF) vêm primeiro."""
+    """Perfil Financeiro (spec v3.21 T03): os SAs que esperam o PREÇO/KG (SA da carga fica como veio), só os com o
+    código do SA já gravado, porque antes disso o PREÇO/KG não libera (Eduardo, 2026-12-02). Os já achados no Mega
+    (só falta o PREÇO/KG para fechar e liberar a NF) vêm primeiro."""
     q = (select(CadastroSa).options(selectinload(CadastroSa.cop_item).selectinload(CopItem.cop))
-         .where(CadastroSa.origem != "CARGA", or_(CadastroSa.rs_kg.is_(None), CadastroSa.rs_kg <= 0))
+         .where(CadastroSa.origem != "CARGA", CadastroSa.situacao.in_(("AGUARDANDO_MEGA", "CONFIRMADO")),
+                or_(CadastroSa.rs_kg.is_(None), CadastroSa.rs_kg <= 0))
          .order_by(CadastroSa.criado_em, CadastroSa.id))
     itens = []
     for s in db.scalars(q):

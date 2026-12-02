@@ -167,6 +167,7 @@ COP: `{ id, numero, situacao, data, fechado_em, enviado_em, qtd_itens, peso_tota
   "confirmacoes": {} }
 ```
 
+- `consumo_kg` **opcional** (2026-12-02): `null` = vale o previsto (`previsto_kg` ou o da solicitação da peça inteira); `resultado.consumo_kg` diz o que vai baixar e `resultado.consumo_pelo_previsto` (bool) se veio do previsto (a frase começa com "Consumo da OP sem pesagem: vale o peso previsto, X kg."; a tolerância não é conferida). Sem consumo e sem previsto → `CONSUMO_OBRIGATORIO` (ERRO).
 - `peso_usado_kg`: peso do material antes do corte (barra/pedaço usado). Em branco = saldo do lote. **Perda = usado − consumo − sobra.**
 - `previsto_kg`: vem do T07 "Registrar corte em Itu agora". Para a peça inteira recebida, o sistema usa o previsto da solicitação.
 - No `resultado`: `perda_kg`, **`perda_pct`** (% do material usado), **`perda_max_pct`** (parâmetro `PERDA_CORTE_MAX_PCT`, 6), **`perda_max_kg`**, **`peso_usado_kg`** (2026-11-04, R024; `perda_esperada_kg` saiu), `previsto_kg`, `gera_sa` (lote fiscal RJ que não é o 1º corte da peça inteira da mesma OP), `instrucao_mega` (lote Mega: "Baixar 105,0 kg do código 78290 na OP 100508. Transferir 12,0 kg do código 78290 para o código 1698 (IMP-H13 RETO).").
@@ -219,6 +220,7 @@ Vale quando `sobra_kg > 0` e `sobra_na_bitola: false` (sobra na bitola continua 
   "exportado_renato_em": null, "alterado_apos_exportar": false, "atrasado": false }
 ```
 
+- `PATCH /api/sas/{id}` com `rs_kg` > 0 em SA `PENDENTE`/`PREPARADO` (código ainda não gravado; SA da carga não entra) → **400** "Grave primeiro o código do SA: o PREÇO/KG só pode ser gravado depois dele." (2026-12-02). O aviso `SA_AGUARDANDO_PRECIFICADOR` ao Financeiro sai quando o código é gravado (antes: no fechamento do COP e no corte em Itu).
 - `valor_precificador` = PREÇO/KG (`rs_kg`) × `tx_custo_fixo` × peso ÷ quantidade, em centavos; `tx_custo_fixo` é a taxa gravada no SA junto com o PREÇO/KG (sem ela, a da T23 `TX_CUSTO_FIXO`) (2026-12-02).
 - `sa_novo: true` → linha "SA novo – cadastrar no Mega". `atrasado: true` → vermelho (48 h sem confirmação).
 - `avisos[]` (R026, v3.1; aviso cinza, não bloqueia): `{ codigo, nivel: "ALERTA", mensagem, … }`. `NF_DIFERENTE_MEGA` (NF informada ≠ NF da entrada do SA no Mega; traz `nf`, `nf_mega`) e `IPI_DIFERENTE_MEGA` (IPI do histórico ≠ IPI do NCM no Mega; traz `ipi`, `ipi_mega` em %). `IPI_DIFERENTE_MEGA` também aparece como ALERTA no `/codigo/validar`; `NF_DIFERENTE_MEGA` também no `/cops/{id}/enviar/validar` (com `dados.itens`).

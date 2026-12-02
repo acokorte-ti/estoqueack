@@ -199,8 +199,8 @@ def test_confirmacao_preenche_ncm_ipi_e_nf_do_mega(amb):
     h, sa = _sa_pendente(client, u, ids)
     fab.obter().situacoes_sa[37983] = SituacaoSa(37983, True, "SA FACA TESOURA T1 - 32X99,5X155MM - CÓD.19918",
                                                  True, date(2016, 9, 8), 10, "3215", "82081000", 5.2)
-    client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5}, headers=h)   # v3.19: precificador antes, fecha já
     client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 37983}, headers=h)
+    client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5}, headers=h)   # o PREÇO/KG só depois do código; fecha já
     j = client.get(f"/api/sas/{sa['id']}").json()
     assert j["situacao"] == "CONFIRMADO" and j["ncm"] == "82081000" and j["ipi"] == "0.052"
 

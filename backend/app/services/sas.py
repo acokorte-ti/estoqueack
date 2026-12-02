@@ -129,6 +129,9 @@ def editar(db: Session, sa_id: int, dados: dict[str, Any], *, usuario: Usuario, 
     sa = obter(db, sa_id, travar=True)
     if sa.situacao == "CONFIRMADO" and set(dados) - {"rs_kg"}:
         raise ErroNegocio("SA confirmado no Mega: só o PREÇO/KG pode ser alterado.")
+    if dados.get("rs_kg") and sa.origem != "CARGA" and sa.situacao in ("PENDENTE", "PREPARADO"):
+        # Eduardo, 2026-12-02: o CUSTO/KG (PREÇO/KG) só pode ser gravado depois do código do SA
+        raise ErroNegocio("Grave primeiro o código do SA: o PREÇO/KG só pode ser gravado depois dele.")
     if "rs_kg" in dados and not dados["rs_kg"] and sa.origem != "CARGA":
         # spec v3.16 T14 [proposta, P44(d)]: depois da NF, o R$/kg pode ser corrigido, mas não apagado
         if sa.nf_id is not None:
@@ -239,6 +242,7 @@ def informar_codigo(db: Session, sa_id: int, codigo: int, confirmacoes: dict[str
     sa = obter(db, sa_id, travar=True)
     conf = exigir_sem_pendencias(validar_codigo(db, sa, codigo), confirmacoes)
     antes = sa.sa_codigo
+    primeira_vez = sa.situacao in ("PENDENTE", "PREPARADO")
     sa.sa_codigo, sa.situacao, sa.informado_em = codigo, "AGUARDANDO_MEGA", agora()
     # código novo ou corrigido: o que o Mega disse do código anterior não vale mais
     sa.dados_extra = {k: v for k, v in (sa.dados_extra or {}).items() if k != "mega"} or None
@@ -246,6 +250,8 @@ def informar_codigo(db: Session, sa_id: int, codigo: int, confirmacoes: dict[str
     _marcar_alteracao(db, sa)
     auditoria.registrar(db, "SA_CODIGO_INFORMADO", usuario_id=usuario.id, entidade="sa", entidade_id=sa.id,
                         antes={"sa_codigo": antes}, depois={"sa_codigo": codigo, "confirmacoes": conf}, ip=ip)
+    if primeira_vez:
+        _avisar_preco_liberado(db, sa)
     db.flush()
     verificar(db, [sa])
     db.commit()
@@ -326,12 +332,15 @@ def confirmar_teste(db: Session, sa_id: int, sa_codigo: int | None, *, usuario: 
     if not codigo:
         raise ErroNegocio("Informe o código do SA para confirmar em teste.")
     antes = {"situacao": sa.situacao, "sa_codigo": sa.sa_codigo}
+    primeira_vez = sa.situacao in ("PENDENTE", "PREPARADO")
     em = agora()
     sa.sa_codigo, sa.situacao = codigo, "AGUARDANDO_MEGA"
     sa.informado_em = sa.informado_em or em
     sa.dados_extra = {**(sa.dados_extra or {}), "mega": {"teste": True},
                       "confirmacao_teste": {"usuario": usuario.login, "em": em.isoformat()}}
     _marcar_alteracao(db, sa)
+    if primeira_vez:
+        _avisar_preco_liberado(db, sa)
     db.flush()
     _fechar(db, sa)
     auditoria.registrar(db, "SA_CONFIRMADO_TESTE", usuario_id=usuario.id, entidade="sa", entidade_id=sa.id,
@@ -351,8 +360,18 @@ def _ao_confirmar(db: Session, sa: CadastroSa) -> None:
 
 
 def avisar_financeiro(db: Session, texto: str, link: str) -> None:
-    """Perfil Financeiro (spec v3.21 §6): linha de SA nova pede o R$/kg do precificador."""
+    """Perfil Financeiro (spec v3.21 §6): SA esperando o PREÇO/KG."""
     notificar(db, perfis=FINANCEIRO, tipo="SA_AGUARDANDO_PRECIFICADOR", texto=texto, link=link)
+
+
+def _avisar_preco_liberado(db: Session, sa: CadastroSa) -> None:
+    """Eduardo, 2026-12-02: o PREÇO/KG só libera com o código do SA gravado, então o aviso à Bruna sai aqui (antes
+    saía no fechamento do COP e no corte em Itu, quando ela ainda não podia gravar)."""
+    if not precisa_precificador(sa) or tem_precificador(sa):
+        return
+    cop = db.get(CopItem, sa.cop_item_id).cop if sa.cop_item_id else None
+    avisar_financeiro(db, f"SA {sa.sa_codigo} da OP {sa.op}{f' (COP {cop.numero})' if cop else ''} gravado: "
+                          "falta o PREÇO/KG.", f"/sa?cop={cop.numero}" if cop else "/sa")
 
 
 def tem_precificador(sa: CadastroSa | None) -> bool:

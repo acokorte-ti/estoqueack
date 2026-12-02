@@ -166,13 +166,16 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
   // vr.unit da listagem: PREÇO/KG × TX.C.FIXO × kg ÷ peças (tx_custo_fixo é campo novo: sem ele, como antes)
   const porPeca = valido && sa.quantidade ? ((n ?? 0) * (sa.tx_custo_fixo ?? 1) * sa.peso_kg) / sa.quantidade : null;
   const rotulo = <>PREÇO/KG {obriga && <span className="obrigatorio">obrigatório</span>}</>;
+  // Eduardo, 2026-12-02: o PREÇO/KG só pode ser gravado depois do código do SA (o histórico da carga fica como veio)
+  const aguardaCodigo = sa.origem !== "CARGA" && !informado(sa);
 
-  if (!pode) {
+  if (!pode || aguardaCodigo) {
     return (
       <div className={`campo-sa${falta ? " vazio" : ""}`}>
         <span className="rotulo-campo">{rotulo}</span>
         <span className="valor-fixo">{temRs(sa) ? rsKg(sa.rs_kg ?? 0) : falta ? "falta" : "—"}</span>
-        <span className="dica">{sa.valor_precificador ? `R$ ${reais(sa.valor_precificador)} por peça` : falta ? "sem ele o SA não fecha" : ""}</span>
+        <span className="dica">{pode && aguardaCodigo ? "Libera depois que o código do SA for gravado."
+          : sa.valor_precificador ? `R$ ${reais(sa.valor_precificador)} por peça` : falta ? "sem ele o SA não fecha" : ""}</span>
       </div>
     );
   }

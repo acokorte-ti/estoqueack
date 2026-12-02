@@ -34,7 +34,7 @@ from .fluxo import recalcular_solicitacao
 class CorteItuEntrada:
     op: int
     lote_id: int
-    consumo_kg: float
+    consumo_kg: float | None = None       # em branco: vale o peso previsto (Eduardo, 2026-12-02)
     sobra_kg: float = 0.0
     sobra_na_bitola: bool = True
     pecas: int | None = None
@@ -148,8 +148,6 @@ def validar(db: Session, cfg: Config, e: CorteItuEntrada) -> tuple[Previa, ops.D
         r.adicionar("OP_NAO_CONFIRMADA", Nivel.ALERTA, "Dado não confirmado no Mega (Mega fora do ar).")
     if lote.local_fisico != "ITU":
         r.adicionar("LOTE_FORA_DE_ITU", Nivel.ERRO, "O lote está no RJ: o corte é feito pela solicitação ao RJ.")
-    if e.consumo_kg <= 0 or e.sobra_kg < 0:
-        r.adicionar("PESO_INVALIDO", Nivel.ERRO, "Consumo deve ser maior que zero e a sobra não pode ser negativa.")
     saldo = float(lote.saldo_kg)
     usado = e.peso_usado_kg if e.peso_usado_kg is not None else saldo
     if usado > saldo + 1e-6:
@@ -157,37 +155,46 @@ def validar(db: Session, cfg: Config, e: CorteItuEntrada) -> tuple[Previa, ops.D
                     f"O material usado ({kg_br(usado)}) é maior que o saldo do lote ({kg_br(saldo)}).")
     sol = _solicitacao_da_peca_inteira(db, lote, e.op)
     previsto = e.previsto_kg or (float(sol.peso_previsto_kg) if sol else None)
+    # Eduardo, 2026-12-02: o "Consumo da OP (kg, balança)" não é mais obrigatório; em branco, baixa o peso previsto
+    pelo_previsto = e.consumo_kg is None and bool(previsto)
+    consumo = float(previsto) if pelo_previsto else (e.consumo_kg or 0.0)
+    if e.consumo_kg is None and not previsto:
+        r.adicionar("CONSUMO_OBRIGATORIO", Nivel.ERRO,
+                    "Sem peso previsto: informe o Consumo da OP (kg, balança).", campo="consumo_kg")
+    elif consumo <= 0 or e.sobra_kg < 0:
+        r.adicionar("PESO_INVALIDO", Nivel.ERRO, "Consumo deve ser maior que zero e a sobra não pode ser negativa.")
     # P22(a) (spec v3.5): 8 % para material inteiro do RJ (lote fiscal RJ em Itu, inclusive a peça inteira recebida
     # e o RETO RJ em Itu); 5 % para lote do Estoque Mega. A mensagem diz qual limite foi usado.
     material_rj = lote.planta_fiscal == "RJ"
     limite_pct = (parametro(db, "TOLERANCIA_EXCESSO_RJ_INTEIRO_PCT") if material_rj
                   else parametro(db, "TOLERANCIA_EXCESSO_PCT", cfg))
-    if previsto and e.consumo_kg > 0:
-        r.juntar(regras.validar_peso_real(previsto, e.consumo_kg, limite_pct,
+    if previsto and consumo > 0 and not pelo_previsto:
+        r.juntar(regras.validar_peso_real(previsto, consumo, limite_pct,
                                           parametro(db, "TOLERANCIA_FALTA_PCT", cfg),
                                           limite_de="material do RJ" if material_rj else "lote do Estoque Mega"))
     it = lote.item
     max_pct = parametro(db, "PERDA_CORTE_MAX_PCT")
-    if e.consumo_kg > 0 and e.sobra_kg >= 0:
-        r.juntar(regras.validar_perda_corte(usado, e.consumo_kg, e.sobra_kg, max_pct))
+    if consumo > 0 and e.sobra_kg >= 0:
+        r.juntar(regras.validar_perda_corte(usado, consumo, e.sobra_kg, max_pct))
     outros = movimentos.reservado(db, [lote.id], exceto_solicitacao=sol.id if sol else None).get(lote.id, 0.0)
-    if e.consumo_kg > 0 and e.consumo_kg <= saldo:
-        r.juntar(regras.validar_saldo(saldo, outros, e.consumo_kg))
+    if consumo > 0 and consumo <= saldo:
+        r.juntar(regras.validar_saldo(saldo, outros, consumo))
     r.juntar(regras.validar_destinacoes([regras.Destinacao(d.tipo, d.descricao, d.validade)
                                          for d in movimentos.destinacoes_vigentes(db, lote.id)]))
     d = e.data_corte or hoje()
     dias = int(parametro(db, "CORTE_DIAS_RETROATIVOS"))
     if d > hoje() or d < hoje() - timedelta(days=dias):
         r.adicionar("DATA_CORTE_INVALIDA", Nivel.ERRO, f"A data do corte deve ser de hoje até {dias} dias atrás.")
-    perda = round(max(usado - e.consumo_kg - e.sobra_kg, 0), 3)
+    perda = round(max(usado - consumo - e.sobra_kg, 0), 3)
     regra, r_regra = _destino_sobra(db, lote, e)
     r.juntar(r_regra)
     destino = regra["destino"] if regra else None
     fora = e.sobra_kg > 0 and not e.sobra_na_bitola           # a sobra sai do lote (RETO ou lote novo)
     reto = destino == "RETO"
-    depois = round(saldo - e.consumo_kg - perda - (e.sobra_kg if fora else 0), 3)
+    depois = round(saldo - consumo - perda - (e.sobra_kg if fora else 0), 3)
     ct = lote.conteiner.codigo if lote.conteiner else "sem contêiner"
-    p.frase = (f"Lote {lote.codigo} passa de {kg_br(saldo)} para {kg_br(max(depois, 0))}."
+    p.frase = ((f"Consumo da OP sem pesagem: vale o peso previsto, {kg_br(consumo)}. " if pelo_previsto else "")
+               + f"Lote {lote.codigo} passa de {kg_br(saldo)} para {kg_br(max(depois, 0))}."
                + (f" Novo lote RETO com {kg_br(e.sobra_kg)}, origem {it.liga.codigo} {bitola(it)} / {ct}."
                   if reto else "")
                + (f" Novo lote {it.liga.codigo} {_medida_sobra(lote, e)} com {kg_br(e.sobra_kg)} (sobra fora da "
@@ -206,7 +213,8 @@ def validar(db: Session, cfg: Config, e: CorteItuEntrada) -> tuple[Previa, ops.D
                     "peso_usado_kg": round(usado, 3), "previsto_kg": previsto,
                     "tolerancia_excesso_pct": limite_pct, "consumo_misto": e.consumo_misto,
                     "gera_sa": gera_sa, "liga_solicitacao_id": sol.id if sol else None, "regra_reto": regra,
-                    "instrucao_mega": instrucao_mega(lote, e.op, e.consumo_kg + perda, e.sobra_kg if reto else 0, db)
+                    "consumo_kg": round(consumo, 3), "consumo_pelo_previsto": pelo_previsto,
+                    "instrucao_mega": instrucao_mega(lote, e.op, consumo + perda, e.sobra_kg if reto else 0, db)
                     if lote.planta_fiscal == "ITU" else None})
     return p, dados, lote, sol
 
@@ -231,6 +239,7 @@ def registrar(db: Session, cfg: Config, e: CorteItuEntrada, *, usuario: Usuario,
     conf = exigir_sem_pendencias(previa, e.confirmacoes)
     lote = movimentos.lote_ou_404(db, lote.id, travar=True)
     perda = previa.extra["perda_kg"]
+    consumo = previa.extra["consumo_kg"]   # o pesado ou, em branco, o previsto
     usado = e.peso_usado_kg if e.peso_usado_kg is not None else float(lote.saldo_kg)
     regra = previa.extra["regra_reto"]
     destino = regra["destino"] if regra else None
@@ -238,7 +247,7 @@ def registrar(db: Session, cfg: Config, e: CorteItuEntrada, *, usuario: Usuario,
     placa = bool(regra) and regra["formato"] == "PLACA"
     c = CorteItu(op=e.op, item_codigo=dados.item_codigo, cliente=dados.cliente, lote_id=lote.id,
                  solicitacao_id=sol.id if sol else None, pecas=e.pecas, peso_usado_kg=round(usado, 3),
-                 consumo_kg=round(e.consumo_kg, 3), sobra_kg=round(e.sobra_kg, 3), sobra_na_bitola=e.sobra_na_bitola,
+                 consumo_kg=consumo, sobra_kg=round(e.sobra_kg, 3), sobra_na_bitola=e.sobra_na_bitola,
                  perda_kg=perda, previsto_kg=previa.extra["previsto_kg"], observacao=e.observacao,
                  confirmacoes=conf or None, data_corte=e.data_corte or hoje(), usuario_id=usuario.id,
                  instrucao_mega=previa.extra["instrucao_mega"], consumo_misto=e.consumo_misto,
@@ -251,7 +260,7 @@ def registrar(db: Session, cfg: Config, e: CorteItuEntrada, *, usuario: Usuario,
     just = "; ".join(conf.values()) or None
     comum = {"usuario_id": usuario.id, "op": e.op, "corte_itu_id": c.id, "data_referencia": c.data_corte,
              "solicitacao_id": c.solicitacao_id}
-    movimentos.lancar(db, lote, "CONSUMO_OP", -e.consumo_kg, pecas=e.pecas, justificativa=just,
+    movimentos.lancar(db, lote, "CONSUMO_OP", -consumo, pecas=e.pecas, justificativa=just,
                       confirmacoes=conf or None, **comum)
     if perda > 0:
         movimentos.lancar(db, lote, "PERDA_CORTE", -perda, **comum)
@@ -276,10 +285,10 @@ def registrar(db: Session, cfg: Config, e: CorteItuEntrada, *, usuario: Usuario,
     elif lote.planta_fiscal == "RJ":
         sas.criar_linha(db, origem="CORTE_ITU", lote=lote, op=e.op, item_codigo=dados.item_codigo,
                         item_descricao=dados.item_descricao, cliente=dados.cliente, pedido=dados.pedido,
-                        quantidade=e.pecas, peso_kg=e.consumo_kg, corte_itu_id=c.id)
-        sas.avisar_financeiro(db, f"Corte em Itu da OP {e.op} (material RJ): falta o PREÇO/KG.", "/sa")
+                        quantidade=e.pecas, peso_kg=consumo, corte_itu_id=c.id)
     auditoria.registrar(db, "CORTE_ITU_REGISTRADO", usuario_id=usuario.id, entidade="corte_itu", entidade_id=c.id,
-                        depois={"op": e.op, "lote": lote.codigo, "consumo_kg": e.consumo_kg, "sobra_kg": e.sobra_kg,
+                        depois={"op": e.op, "lote": lote.codigo, "consumo_kg": consumo,
+                                "consumo_pelo_previsto": previa.extra["consumo_pelo_previsto"], "sobra_kg": e.sobra_kg,
                                 "reto": reto, "sobra_destino": destino, "perda_kg": perda,
                                 "regra_reto_conferida": bool(regra and e.conferi_regra_reto),
                                 "confirmacoes": conf}, ip=ip)

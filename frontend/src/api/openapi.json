@@ -665,9 +665,17 @@
             "type": "object"
           },
           "consumo_kg": {
-            "exclusiveMinimum": 0.0,
-            "title": "Consumo Kg",
-            "type": "number"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Consumo da OP (kg, balança); null = peso previsto",
+            "title": "Consumo Kg"
           },
           "consumo_misto": {
             "default": false,
@@ -820,8 +828,7 @@
         },
         "required": [
           "op",
-          "lote_id",
-          "consumo_kg"
+          "lote_id"
         ],
         "title": "CorteItuCorpo",
         "type": "object"

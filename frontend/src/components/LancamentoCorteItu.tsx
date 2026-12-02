@@ -102,12 +102,14 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
   const ocsPainel = v ? v.ocorrencias.filter((o) => !(sobraFora && NO_QUADRO_RETO.some((c) => o.codigo.startsWith(c))
     && (o.codigo.startsWith("REGRA_RETO_NAO_CONFERIDA") || !!regra))) : [];
   const regraPendente = sobraFora && !conferiRegra;
-  /** Corpo do POST /cortes-itu(/validar); null enquanto faltar OP, lote ou consumo (os botões ficam cinza). */
+  // Eduardo, 2026-12-02: o consumo não é mais obrigatório; em branco, vale o peso previsto (sem previsto, continua)
+  const consumoDigitado = (num(f.consumo) ?? 0) > 0;
+  const semConsumo = !consumoDigitado && !(previsto && previsto > 0);
+  /** Corpo do POST /cortes-itu(/validar); null enquanto faltar OP, lote ou consumo sem previsto (os botões ficam cinza). */
   const corpo = (c: Confirmacoes, conferi = conferiRegra): Corpo<"CorteItuCorpo"> | null => {
-    const consumo = num(f.consumo);
-    if (!op || !lote || consumo === undefined) return null;
+    if (!op || !lote || semConsumo) return null;
     return {
-      op: op.numero, lote_id: lote.id, consumo_kg: consumo, sobra_kg: num(f.sobra) ?? 0, sobra_na_bitola: f.naBitola || redondo,
+      op: op.numero, lote_id: lote.id, consumo_kg: consumoDigitado ? num(f.consumo) ?? null : null, sobra_kg: num(f.sobra) ?? 0, sobra_na_bitola: f.naBitola || redondo,
       pecas: num(f.pecas) ?? null, peso_usado_kg: num(f.usado) ?? null, previsto_kg: previsto ?? null,
       data_corte: f.data || null, observacao: f.obs.trim() || null, op_manual: megaFora ? { item_codigo: null, cliente: null } : null,
       consumo_misto: misto,
@@ -120,8 +122,7 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
       confirmacoes: c,
     };
   };
-  const pronto = !!op && !!lote && (num(f.consumo) ?? 0) > 0 && medidaOk;
-  const semConsumo = !((num(f.consumo) ?? 0) > 0);
+  const pronto = !!op && !!lote && !semConsumo && medidaOk;
   const semEsp = sobraFora && !((num(f.esp) ?? 0) > 0);
   const semLarg = sobraFora && !((num(f.larg) ?? 0) > 0);
   // o que falta para "Conferir corte" sair do cinza, dito ao lado do botão
@@ -219,7 +220,8 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
         {previsto ? <p className="dica">Peso previsto: {kg(previsto)} kg. Tolerância: {pct(limitePadrao(lote))} {limiteDe(limitePadrao(lote))}.</p> : null}
         <div className="grade-form">
           <label>Peças produzidas<input inputMode="numeric" value={f.pecas} onChange={(e) => mudar({ pecas: e.target.value })} /></label>
-          <label><span>Consumo da OP (kg, balança) <Obrig /></span><input inputMode="decimal" required aria-required className={semConsumo ? "campo-grande falta" : "campo-grande"} value={f.consumo} onChange={(e) => mudar({ consumo: e.target.value })} /></label>
+          <label><span>Consumo da OP (kg, balança){semConsumo && <> <Obrig /></>}</span><input inputMode="decimal" aria-required={semConsumo} className={semConsumo ? "campo-grande falta" : "campo-grande"} value={f.consumo} onChange={(e) => mudar({ consumo: e.target.value })} placeholder={previsto ? `previsto: ${kg(previsto)}` : ""} />
+            {previsto && !consumoDigitado ? <span className="dica">Em branco, baixa o peso previsto ({kg(previsto)} kg).</span> : null}</label>
           <label>Sobra (kg, balança)<input inputMode="decimal" className="campo-grande" value={f.sobra} onChange={(e) => mudar({ sobra: e.target.value })} placeholder="0" /></label>
         </div>
         {(num(f.sobra) ?? 0) > 0 && redondo && (

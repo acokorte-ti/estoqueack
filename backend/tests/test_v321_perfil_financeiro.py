@@ -33,6 +33,14 @@ def _cop_fechado(client, u, ids) -> dict:
 def test_financeiro_ve_pendencia_recebe_aviso_e_grava_so_o_rs_kg(amb):
     client, u, ids = amb
     cop = _cop_fechado(client, u, ids)
+    # Eduardo, 2026-12-02: antes do código do SA, a Bruna não pode gravar o PREÇO/KG nem é avisada
+    h = entrar(client, u["financeiro"])
+    sa = client.get("/api/sas").json()["itens"][0]
+    r = client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5}, headers=h)
+    assert r.status_code == 400 and "Grave primeiro o código do SA" in r.json()["detail"]
+    assert "SA_AGUARDANDO_PRECIFICADOR" not in [a["tipo"] for a in client.get("/api/notificacoes").json()["itens"]]
+    h = entrar(client, u["itu"])
+    client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 50201}, headers=h)
     h = entrar(client, u["financeiro"])
 
     p = client.get("/api/painel/pendencias").json()
@@ -43,9 +51,8 @@ def test_financeiro_ve_pendencia_recebe_aviso_e_grava_so_o_rs_kg(amb):
 
     avisos = client.get("/api/notificacoes").json()["itens"]
     aviso = next(a for a in avisos if a["tipo"] == "SA_AGUARDANDO_PRECIFICADOR")
-    assert aviso["link"] == f"/sa?cop={cop['numero']}" and "PREÇO/KG" in aviso["texto"]
+    assert aviso["link"] == f"/sa?cop={cop['numero']}" and "PREÇO/KG" in aviso["texto"] and "50201" in aviso["texto"]
 
-    sa = client.get("/api/sas").json()["itens"][0]
     r = client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5, "ncm": "99999999", "pedido": "X1"}, headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["rs_kg"] == 42.5 and r.json()["ncm"] != "99999999" and r.json()["pedido"] != "X1"

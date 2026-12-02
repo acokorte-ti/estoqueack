@@ -36,7 +36,8 @@ class OpManual(BaseModel):
 class CorteItuCorpo(BaseModel):
     op: int = Field(gt=0)
     lote_id: int
-    consumo_kg: float = Field(gt=0)
+    # Eduardo, 2026-12-02: não é mais obrigatório; em branco (null), baixa o peso previsto
+    consumo_kg: float | None = Field(None, gt=0, description="Consumo da OP (kg, balança); null = peso previsto")
     sobra_kg: float = Field(0, ge=0)
     sobra_na_bitola: bool = True
     pecas: int | None = Field(None, ge=0)

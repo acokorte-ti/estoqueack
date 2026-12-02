@@ -94,22 +94,21 @@ def test_nf_do_cop_espera_sa_confirmado_e_precificador(amb):
     assert client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 43.0}, headers=h).json()["rs_kg"] == 43.0
 
 
-def test_precificador_antes_do_sa_e_zero_conta_como_vazio(amb):
+def test_preco_so_depois_do_codigo_e_zero_conta_como_vazio(amb):
     client, u, ids, fab = amb
     cop_id, sa = _cop_fechado(client, u, ids, numero=802)
+    # Eduardo, 2026-12-02: o PREÇO/KG só pode ser gravado depois do código do SA
     h = entrar(client, u["itu"])
+    r = client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 40}, headers=h)
+    assert r.status_code == 400 and "Grave primeiro o código do SA" in r.json()["detail"]
+    _confirmar(client, fab, h, sa, codigo=50102, situacao="AGUARDANDO_MEGA")
     client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 0}, headers=h)
     h = entrar(client, u["rj"])
     r = client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h)
     assert r.status_code == 400 and "PREÇO/KG em 1" in _falta(r)   # zero = vazio (P44(c))
+    # o último que falta (o PREÇO/KG) fecha o SA e dispara o aviso ao RJ
     h = entrar(client, u["itu"])
-    client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 40}, headers=h)
-    h = entrar(client, u["rj"])
-    r = client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h)
-    assert r.status_code == 400 and "SA confirmado em 1" in _falta(r) and "PREÇO/KG" not in _falta(r)
-    # o último que falta (o SA) dispara o aviso ao RJ
-    h = entrar(client, u["itu"])
-    _confirmar(client, fab, h, sa, codigo=50102)
+    assert client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 40}, headers=h).json()["situacao"] == "CONFIRMADO"
     h = entrar(client, u["rj"])
     assert "COP_SA_PRONTO" in [n["tipo"] for n in client.get("/api/notificacoes").json()["itens"]]
     assert client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h).status_code == 200

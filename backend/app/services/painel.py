@@ -189,7 +189,7 @@ def pendencias_financeiro(db: Session) -> list[dict]:
                       "origem": s.origem, "criado_em": s.criado_em.isoformat()})
     itens.sort(key=lambda x: not x["sa_no_mega"])            # estável: dentro de cada grupo, o mais antigo primeiro
     return [
-        _p("SA_SEM_PRECIFICADOR", "SAs aguardando o R$/kg do precificador", itens, "/sa",
+        _p("SA_SEM_PRECIFICADOR", "SAs aguardando o PREÇO/KG", itens, "/sa",
            nivel="ALERTA" if any(x["sa_no_mega"] for x in itens) else "NORMAL")
         | {"no_mega": sum(1 for x in itens if x["sa_no_mega"])},
     ]

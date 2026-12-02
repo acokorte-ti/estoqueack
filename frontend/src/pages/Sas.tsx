@@ -15,6 +15,8 @@ interface Sa {
   item_codigo: number | null; item_descricao: string | null; pedido: string | null; material: string | null; dimensao: string | null;
   conteiner: string | null; quantidade: number; peso_kg: number; rs_kg: number | null; valor_precificador: number | null;
   sa_codigo: number | null; sa_codigo_sugerido: number | null; sa_novo: boolean; outros_codigos: number[];
+  /** Eduardo, 2026-12-02: TX.C.FIXO da listagem para faturamento (a do SA ou a da T23) */
+  tx_custo_fixo?: number;
   sa_descricao: string | null; ncm: string | null; icms: string | null; ipi: string | null;
   nf: { numero: string; emitente: string } | null; cop: { id: number; numero: number; situacao: string } | null;
   exportado_renato_em: string | null; alterado_apos_exportar: boolean; atrasado: boolean;
@@ -50,14 +52,14 @@ const informado = (s: Sa) => s.situacao === "AGUARDANDO_MEGA" || s.situacao === 
 
 function situacaoDe(s: Sa) {
   if (s.situacao === "AGUARDANDO_MEGA" && s.sa_no_mega) {
-    return { nome: "Falta o precificador", classe: "atencao", dica: "o SA já está no Mega; grave o R$/kg para fechar" };
+    return { nome: "Falta o PREÇO/KG", classe: "atencao", dica: "o SA já está no Mega; grave o PREÇO/KG para fechar" };
   }
   return SITUACAO[s.situacao] ?? { nome: s.situacao, classe: "", dica: "" };
 }
 
 function mensagemCodigo(r: Sa, codigo: number, op: number) {
   if (r.situacao === "CONFIRMADO") return `SA ${codigo} confirmado no Mega e fechado na OP ${op}.`;
-  if (r.sa_no_mega) return `SA ${codigo} encontrado no Mega para a OP ${op}. Falta o R$/kg do precificador para fechar.`;
+  if (r.sa_no_mega) return `SA ${codigo} encontrado no Mega para a OP ${op}. Falta o PREÇO/KG para fechar.`;
   return `Código ${codigo} gravado na OP ${op}. Aguardando a confirmação no Mega.`;
 }
 
@@ -140,7 +142,18 @@ function CampoCodigo({ sa, pode, aoGravar, aoConferir }: {
   );
 }
 
-/** "R$/kg do precificador": obrigatório para o SA fechar (Eduardo, 2026-11-19); campo à vista com o valor por peça. */
+/** Baixa a listagem para faturamento (todas as OPs do COP do SA; corte em Itu sem COP, só a OP), já com o valor gravado. */
+function baixarListagem(saId: number) {
+  const a = document.createElement("a");
+  a.href = `/api/exportar/listagem-faturamento.xlsx${qs({ sa: saId })}`;
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/** "PREÇO/KG" (Eduardo, 2026-12-02; era "R$/kg do precificador"): obrigatório para o SA fechar (2026-11-19); campo à vista
+ * com o valor por peça. Ao gravar, baixa a listagem para faturamento do COP (.xlsx, colunas A–I da planilha MOD). */
 function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGravar: (msg: string) => void }) {
   const id = `sa-rs-${sa.id}`;
   const [valor, setValor] = useState(sa.rs_kg !== null ? String(sa.rs_kg).replace(".", ",") : "");
@@ -150,8 +163,9 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
   const falta = obriga && !temRs(sa);
   const n = num(valor);
   const valido = n !== undefined && !Number.isNaN(n) && n > 0;
-  const porPeca = valido && sa.quantidade ? ((n ?? 0) * sa.peso_kg) / sa.quantidade : null;
-  const rotulo = <>R$/kg do precificador {obriga && <span className="obrigatorio">obrigatório</span>}</>;
+  // vr.unit da listagem: PREÇO/KG × TX.C.FIXO × kg ÷ peças (tx_custo_fixo é campo novo: sem ele, como antes)
+  const porPeca = valido && sa.quantidade ? ((n ?? 0) * (sa.tx_custo_fixo ?? 1) * sa.peso_kg) / sa.quantidade : null;
+  const rotulo = <>PREÇO/KG {obriga && <span className="obrigatorio">obrigatório</span>}</>;
 
   if (!pode) {
     return (
@@ -166,15 +180,16 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
   async function gravar(e: FormEvent) {
     e.preventDefault();
     setErro("");
-    if (!valido || n === undefined) return setErro("Digite o R$/kg do precificador, maior que zero (ex.: 42,50).");
+    if (!valido || n === undefined) return setErro("Digite o PREÇO/KG, maior que zero (ex.: 42,50).");
     setOcupado(true);
     try {
       const r = await api.patch<Sa>(`/sas/${sa.id}`, { rs_kg: n } satisfies Corpo<"EdicaoSa">);
-      aoGravar(r.situacao === "CONFIRMADO" && sa.situacao !== "CONFIRMADO"
-        ? `Precificador gravado. SA ${r.sa_codigo ?? ""} da OP ${sa.op} fechado.`
-        : `R$/kg do precificador gravado na OP ${sa.op}.`);
+      baixarListagem(sa.id);
+      aoGravar((r.situacao === "CONFIRMADO" && sa.situacao !== "CONFIRMADO"
+        ? `PREÇO/KG gravado. SA ${r.sa_codigo ?? ""} da OP ${sa.op} fechado.`
+        : `PREÇO/KG gravado na OP ${sa.op}.`) + " Listagem para faturamento baixada.");
     } catch (err) {
-      setErro(err instanceof Error ? err.message : "Não foi possível gravar o R$/kg.");
+      setErro(err instanceof Error ? err.message : "Não foi possível gravar o PREÇO/KG.");
     } finally {
       setOcupado(false);
     }
@@ -188,11 +203,11 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
         <input id={id} inputMode="decimal" value={valor} placeholder="0,00"
           onChange={(e) => { setValor(e.target.value); setErro(""); }} />
         <button className="secundario pequeno" disabled={ocupado || !mudou}
-          aria-label={`Gravar o R$/kg do precificador da OP ${sa.op}`}>{ocupado ? "Gravando…" : "Gravar"}</button>
+          aria-label={`Gravar o PREÇO/KG da OP ${sa.op}`}>{ocupado ? "Gravando…" : "Gravar"}</button>
       </div>
       {erro ? <span className="erro-campo" role="alert">{erro}</span> : (
         <span className="dica">
-          {porPeca !== null ? `= R$ ${reais(porPeca)} por peça` : falta ? "Sem o precificador o SA não fecha e a NF do RJ não libera."
+          {porPeca !== null ? `= R$ ${reais(porPeca)} por peça` : falta ? "Sem o PREÇO/KG o SA não fecha e a NF do RJ não libera."
             : "Opcional no histórico da carga."}
           {sa.exportado_renato_em && ` Já exportado para o Renato em ${data(sa.exportado_renato_em)}: a alteração avisa o Renato.`}
         </span>
@@ -290,13 +305,13 @@ export default function Sas() {
       const r = await api.post<{ verificados: number; confirmados: number; falta_precificador?: number; erro?: string | null }>(
         "/sas/verificar", (ids.length ? { ids } : {}) satisfies Corpo<"Verificar">);
       if (r.erro) throw new Error(`Mega: ${r.erro}`);
-      const falta = r.falta_precificador ? `, ${r.falta_precificador} esperando o precificador` : "";
+      const falta = r.falta_precificador ? `, ${r.falta_precificador} esperando o PREÇO/KG` : "";
       return `${r.verificados} SA(s) verificado(s) no Mega, ${r.confirmados} fechado(s)${falta}.`;
     });
 
   const msgTeste = (r: Sa, op: number) => r.situacao === "CONFIRMADO"
     ? `SA ${r.sa_codigo ?? ""} da OP ${op} confirmado em teste (sem ler o Mega).`
-    : `SA ${r.sa_codigo ?? ""} da OP ${op} dado como achado no Mega (teste). Falta o R$/kg do precificador para fechar.`;
+    : `SA ${r.sa_codigo ?? ""} da OP ${op} dado como achado no Mega (teste). Falta o PREÇO/KG para fechar.`;
 
   const confirmarTeste = (s: Sa) => {
     if (!s.sa_codigo) return setTesteDe(s);
@@ -386,8 +401,8 @@ export default function Sas() {
         <div>
           <h1>Cadastro de SA</h1>
           <p>Pedidos de SA (semiacabado) agrupados por COP, e os do corte em Itu de material RJ. O Fabiano confere e pede o SA;
-            a Amanda cadastra no Mega e grava o código; o precificador grava o R$/kg. <strong>O SA só fecha com o código
-            conferido no Mega e o R$/kg do precificador</strong>, e o RJ só informa a NF de um COP com todos os SAs fechados.</p>
+            a Amanda cadastra no Mega e grava o código; a Bruna grava o PREÇO/KG. <strong>O SA só fecha com o código
+            conferido no Mega e o PREÇO/KG</strong>, e o RJ só informa a NF de um COP com todos os SAs fechados.</p>
         </div>
         <div className="acoes-cabecalho">
           <a className="secundario" href={exportarTudo} download><Icone nome="baixar" />Exportar para Excel</a>
@@ -458,7 +473,7 @@ export default function Sas() {
                       ? <span className="etiqueta ok">Pronto para a NF do RJ</span>
                       : g.cop.situacao === "FECHADO" && <span className="etiqueta bloqueio">NF do RJ bloqueada até todos os SAs fecharem</span>)}
                     <Progresso rotulo="SA fechado" feito={conf} total={n} />
-                    {g.chave !== "outros" && <Progresso rotulo="Precificador" feito={comRs} total={n} />}
+                    {g.chave !== "outros" && <Progresso rotulo="PREÇO/KG" feito={comRs} total={n} />}
                     <span className="desc">{n} OP(s)</span>
                     {g.cop && (
                       <div className="empurra">
@@ -617,7 +632,7 @@ function JanelaTeste({ sa, aoFechar, aoGravar }: { sa: Sa; aoFechar: () => void;
         <p><span className="etiqueta atencao">só homologação</span></p>
         <p className="desc">{sa.item_codigo} · {sa.item_descricao}</p>
         <p className="dica">Esta linha ainda não tem código do SA. Informe um código para dar o SA como achado no Mega, sem ler o Mega.
-          O SA fecha se o R$/kg do precificador já estiver gravado.</p>
+          O SA fecha se o PREÇO/KG já estiver gravado.</p>
         <label>
           Código do SA
           <input inputMode="numeric" autoFocus value={codigo} onChange={(e) => setCodigo(e.target.value)} required />

@@ -15,7 +15,7 @@ const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 const TIPO: Record<string, { icone: NomeIcone; verbo: string }> = {
   SA_SEGURANDO_COP: { icone: "sa", verbo: "Abrir Cadastro de SA" },
   SA_SEM_CONFIRMACAO: { icone: "relogio", verbo: "Abrir Cadastro de SA" },
-  SA_SEM_PRECIFICADOR: { icone: "sa", verbo: "Informar R$/kg" },
+  SA_SEM_PRECIFICADOR: { icone: "sa", verbo: "Informar PREÇO/KG" },
   COP_EM_TRANSITO: { icone: "receber", verbo: "Receber" },
   COP_ABERTO: { icone: "envio", verbo: "Abrir envios" },
   COP_AGUARDANDO_SA: { icone: "envio", verbo: "Abrir envios" },
@@ -36,12 +36,12 @@ function resumo(codigo: string, i: ItemPendencia): { texto: string; link?: strin
   switch (codigo) {
     case "SA_SEGURANDO_COP":
       // spec v3.16: precificador_pendentes é campo novo (opcional; API antiga não manda)
-      return { texto: `COP ${s(i.cop)}: ${s(i.sas_pendentes)} SA(s) e ${s(i.precificador_pendentes ?? 0)} R$/kg pendente(s) de ${s(i.itens)}`, link: i.cop_id ? `/cops/${s(i.cop_id)}` : undefined };
+      return { texto: `COP ${s(i.cop)}: ${s(i.sas_pendentes)} SA(s) e ${s(i.precificador_pendentes ?? 0)} PREÇO/KG pendente(s) de ${s(i.itens)}`, link: i.cop_id ? `/cops/${s(i.cop_id)}` : undefined };
     case "COP_EM_TRANSITO": case "COP_ABERTO": case "COP_AGUARDANDO_SA": case "COP_AGUARDANDO_NF":
       return { texto: `COP ${s(i.numero)} · ${s(i.qtd_itens)} item(ns) · ${typeof i.peso_total_kg === "number" ? `${kg(i.peso_total_kg)} kg` : ""}`,
         link: codigo === "COP_EM_TRANSITO" ? `/recebimentos/${s(i.id)}` : `/cops/${s(i.id)}` };
     case "SA_SEM_PRECIFICADOR": // spec v3.21 (Financeiro): no Mega = falta só o R$/kg para o SA fechar
-      return { texto: `OP ${s(i.op)}${i.cop ? ` · COP ${s(i.cop)}` : " · corte em Itu"}${i.material ? ` · ${s(i.material)} ${s(i.dimensao)}` : ""}${typeof i.peso_kg === "number" ? ` · ${kg(i.peso_kg)} kg` : ""}${i.sa_no_mega ? " · SA no Mega, falta só o R$/kg" : ""}`,
+      return { texto: `OP ${s(i.op)}${i.cop ? ` · COP ${s(i.cop)}` : " · corte em Itu"}${i.material ? ` · ${s(i.material)} ${s(i.dimensao)}` : ""}${typeof i.peso_kg === "number" ? ` · ${kg(i.peso_kg)} kg` : ""}${i.sa_no_mega ? " · SA no Mega, falta só o PREÇO/KG" : ""}`,
         link: i.cop ? `/sa?cop=${s(i.cop)}` : "/sa" };
     case "SA_SEM_CONFIRMACAO":
       return { texto: `OP ${s(i.op)} · SA ${s(i.sa_codigo) || "sem código"} · desde ${data(s(i.criado_em))}`, link: "/sa" };

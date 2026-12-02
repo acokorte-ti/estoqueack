@@ -60,7 +60,7 @@ def test_nf_do_cop_espera_sa_confirmado_e_precificador(amb):
     h = entrar(client, u["rj"])
     r = client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h)
     assert r.status_code == 400
-    assert "SA confirmado em 1 item(ns)" in _falta(r) and "R$/kg do precificador em 1" in _falta(r)
+    assert "SA confirmado em 1 item(ns)" in _falta(r) and "PREÇO/KG em 1" in _falta(r)
 
     # v3.19: SA achado no Mega, ainda sem R$/kg: não fecha; o COP não chega a "Aguardando NF" e o RJ não é avisado
     h = entrar(client, u["itu"])
@@ -72,7 +72,7 @@ def test_nf_do_cop_espera_sa_confirmado_e_precificador(amb):
     assert cop["itens"][0]["sa"]["situacao"] == "AGUARDANDO_MEGA" and cop["itens"][0]["sa"]["rs_kg"] is None
     assert "COP_SA_PRONTO" not in [n["tipo"] for n in client.get("/api/notificacoes").json()["itens"]]
     r = client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h)
-    assert r.status_code == 400 and "SA confirmado em 1" in _falta(r) and "R$/kg" in _falta(r)
+    assert r.status_code == 400 and "SA confirmado em 1" in _falta(r) and "PREÇO/KG" in _falta(r)
 
     # R$/kg preenchido: o SA fecha sem ler o Mega de novo, "Aguardando NF", aviso ao RJ e o precificador no COP
     h = entrar(client, u["itu"])
@@ -82,7 +82,7 @@ def test_nf_do_cop_espera_sa_confirmado_e_precificador(amb):
     cop = client.get(f"/api/cops/{cop_id}").json()
     assert cop["situacao"] == "AGUARDANDO_NF"
     item_sa = cop["itens"][0]["sa"]
-    assert item_sa["rs_kg"] == 42.5 and item_sa["valor_precificador"] == pytest.approx(round(42.5 * 85 / 12, 2))
+    assert item_sa["rs_kg"] == 42.5 and item_sa["valor_precificador"] == pytest.approx(round(42.5 * 1.4 * 85 / 12, 2))
     assert [n["tipo"] for n in client.get("/api/notificacoes").json()["itens"]].count("COP_SA_PRONTO") == 1
     assert client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h).status_code == 200
     assert client.post(f"/api/cops/{cop_id}/enviar", headers=h).status_code == 200
@@ -101,12 +101,12 @@ def test_precificador_antes_do_sa_e_zero_conta_como_vazio(amb):
     client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 0}, headers=h)
     h = entrar(client, u["rj"])
     r = client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h)
-    assert r.status_code == 400 and "R$/kg do precificador em 1" in _falta(r)   # zero = vazio (P44(c))
+    assert r.status_code == 400 and "PREÇO/KG em 1" in _falta(r)   # zero = vazio (P44(c))
     h = entrar(client, u["itu"])
     client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 40}, headers=h)
     h = entrar(client, u["rj"])
     r = client.post(f"/api/cops/{cop_id}/nf", json=NF, headers=h)
-    assert r.status_code == 400 and "SA confirmado em 1" in _falta(r) and "R$/kg" not in _falta(r)
+    assert r.status_code == 400 and "SA confirmado em 1" in _falta(r) and "PREÇO/KG" not in _falta(r)
     # o último que falta (o SA) dispara o aviso ao RJ
     h = entrar(client, u["itu"])
     _confirmar(client, fab, h, sa, codigo=50102)

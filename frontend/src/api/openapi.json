@@ -5845,6 +5845,47 @@
         ]
       }
     },
+    "/api/exportar/listagem-faturamento.xlsx": {
+      "get": {
+        "description": "Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha \"Listagem para faturamento MOD\",\numa linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças\n(H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada ao gravar o PREÇO/KG.",
+        "operationId": "listagem_faturamento_xlsx_api_exportar_listagem_faturamento_xlsx_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sa",
+            "required": true,
+            "schema": {
+              "title": "Sa",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listagem Faturamento Xlsx",
+        "tags": [
+          "exportações"
+        ]
+      }
+    },
     "/api/exportar/lotes-agrupado.xlsx": {
       "get": {
         "operationId": "lotes_agrupado_api_exportar_lotes_agrupado_xlsx_get",

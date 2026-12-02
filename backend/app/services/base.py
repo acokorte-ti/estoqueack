@@ -76,6 +76,8 @@ PADROES: dict[str, float] = {
     "RETO_ESP_LIMITE": 50, "RETO_LARG_MAX_ATE_LIMITE": 200, "RETO_LARG_MAX_ACIMA": 250,
     # 0012 (spec v3.15 "Documentos anexos", [proposta, P41(c)]): tamanho máximo de cada anexo
     "ANEXO_MAX_MB": 10,
+    # 0015 (Eduardo, 2026-12-02): taxa de custo fixo da listagem para faturamento do SA (TX.C.FIXO da planilha)
+    "TX_CUSTO_FIXO": 1.4,
 }
 
 

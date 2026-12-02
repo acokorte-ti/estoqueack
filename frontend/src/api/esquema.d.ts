@@ -903,6 +903,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/exportar/listagem-faturamento.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listagem Faturamento Xlsx
+         * @description Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha "Listagem para faturamento MOD",
+         *     uma linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças
+         *     (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada ao gravar o PREÇO/KG.
+         */
+        get: operations["listagem_faturamento_xlsx_api_exportar_listagem_faturamento_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/exportar/lotes-agrupado.xlsx": {
         parameters: {
             query?: never;
@@ -4562,6 +4584,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listagem_faturamento_xlsx_api_exportar_listagem_faturamento_xlsx_get: {
+        parameters: {
+            query: {
+                sa: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

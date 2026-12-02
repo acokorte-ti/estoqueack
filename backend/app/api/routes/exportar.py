@@ -135,6 +135,51 @@ def sas_xlsx(ids: list[int] = Query(default=[]), situacao: list[str] = Query(def
                      linhas, [11, 9, 18, 10, 10, 11, 10, 7, 9, 14, 12, 44, 11, 7, 7, 10, 12, 7, 16, 24])
 
 
+FMT_PC = '_-* #,##0_-;\\-* #,##0_-;_-* "-"??_-;_-@_-'
+FMT_KG = '_-* #,##0.000_-;\\-* #,##0.000_-;_-* "-"??_-;_-@_-'
+FMT_RS = '"R$"\\ #,##0.00'
+
+
+@router.get("/listagem-faturamento.xlsx")
+def listagem_faturamento_xlsx(sa: int, db: Session = Depends(get_db),
+                              u: Usuario = Depends(VER_SA)) -> StreamingResponse:
+    """Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha "Listagem para faturamento MOD",
+    uma linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças
+    (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada ao gravar o PREÇO/KG."""
+    import openpyxl
+    from openpyxl.styles import Border, Font, Side
+    linhas_sa, cop = sas.linhas_listagem(db, sas.obter(db, sa, usuario=u))
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Listagem"
+    ws.append([None, "cod.Mega Semi Acabado", "descrição ", "OP nº", "qtde(pç)", "NCM", "kg", "vr.unit", "R$ TOTAL "])
+    for n, s in enumerate(linhas_sa, start=1):
+        r = n + 1
+        codigo = s.sa_codigo if s.situacao in ("AGUARDANDO_MEGA", "CONFIRMADO") else None   # sugestão não vai
+        vr = sas.valor_unitario(db, s)
+        ws.append([n, codigo, s.sa_descricao, s.op, s.quantidade, s.ncm, s.peso_kg, vr,
+                   f"=H{r}*E{r}" if vr is not None else None])
+    fim = ws.max_row
+    ws.append([None, None, None, None, None, "PESO TOTAL", f"=SUM(G2:G{fim})", "VR.TOTAL", f"=SUM(I2:I{fim})"])
+    ws.append([None, None, "ATENÇÃO: UNIDADE É PEÇA E NÃO KG!!!"])
+    fino = Side(style="thin")
+    for linha in ws.iter_rows(min_row=1, max_row=fim + 1, min_col=1, max_col=9):
+        for c in linha:
+            c.border = Border(left=fino, right=fino, top=fino, bottom=fino)
+            c.number_format = {"E": FMT_PC, "G": FMT_KG, "H": FMT_RS, "I": FMT_RS}.get(c.column_letter, "General")
+    for c in ws[fim + 1] + ws[fim + 2]:
+        c.font = Font(bold=True)
+    for letra, w in zip("ABCDEFGHI", [6, 12.9, 69.7, 10.7, 8.6, 16.1, 12.7, 13.3, 14.6], strict=True):
+        ws.column_dimensions[letra].width = w
+    wb.calculation.fullCalcOnLoad = True   # R$ TOTAL e totais são fórmulas, como na planilha: o Excel calcula ao abrir
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    ref = f"COP_{cop}" if cop else f"OP_{linhas_sa[0].op}"
+    arquivo = f"listagem_faturamento_{ref}_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return StreamingResponse(buf, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{arquivo}"'})
+
+
 CLASSES_TXT = {"COMPLETA": "Origem completa", "SO_BITOLA": "Só a bitola", "SEM_ORIGEM": "Sem origem"}
 
 

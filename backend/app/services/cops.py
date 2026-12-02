@@ -261,7 +261,7 @@ def fechar(db: Session, cop_id: int, *, usuario: Usuario, ip: str | None) -> Cop
     notificar(db, perfis=ESTOQUE_ITU, tipo="COP_FECHADO",
               texto=f"COP {cop.numero} fechado pelo RJ com {len(cop.itens)} item(ns): SA a fazer.",
               link=f"/sa?cop={cop.numero}")
-    sas.avisar_financeiro(db, f"COP {cop.numero} fechado com {len(cop.itens)} item(ns): falta o R$/kg do precificador.",
+    sas.avisar_financeiro(db, f"COP {cop.numero} fechado com {len(cop.itens)} item(ns): falta o PREÇO/KG.",
                           f"/sa?cop={cop.numero}")
     auditoria.registrar(db, "COP_FECHADO", usuario_id=usuario.id, entidade="cop", entidade_id=cop.id,
                         depois={"itens": len(cop.itens)}, ip=ip)
@@ -369,7 +369,7 @@ def validar_envio(db: Session, cop: Cop) -> Previa:
                     itens=[i.id for i in sem_sa])
     if sem_rs:
         r.adicionar("PRECIFICADOR_PENDENTE", Nivel.ERRO,
-                    f"{len(sem_rs)} item(ns) sem o R$/kg do precificador no Cadastro de SA.",
+                    f"{len(sem_rs)} item(ns) sem o PREÇO/KG no Cadastro de SA.",
                     itens=[i.id for i in sem_rs])
     sem_nf = [i for i in cop.itens if i.nf_id is None]
     if sem_nf:
@@ -514,7 +514,7 @@ def item_dict(db: Session, i: CopItem) -> dict[str, Any]:
             "conteiner": lib.lote.conteiner.codigo if lib.lote.conteiner else None, "lote": lib.lote.codigo,
             "modo": sol.modo, "pecas": lib.pecas, "peso_kg": lib.peso_real_kg, "situacao": i.situacao,
             "sa": {"id": s.id, "situacao": s.situacao, "sa_codigo": s.sa_codigo, "rs_kg": s.rs_kg,
-                   "valor_precificador": sas.valor_precificador(s)} if s else None,
+                   "valor_precificador": sas.valor_precificador(db, s)} if s else None,
             "nf": {"numero": i.nf.numero, "emitente": i.nf.emitente} if i.nf else None,
             "peso_conferido_kg": i.peso_conferido_kg, "lote_itu_id": i.lote_itu_id,
             "divergencias": [{"tipo": d.tipo, "pecas": d.pecas, "kg": d.kg, "observacao": d.observacao}

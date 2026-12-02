@@ -43,7 +43,7 @@ def test_financeiro_ve_pendencia_recebe_aviso_e_grava_so_o_rs_kg(amb):
 
     avisos = client.get("/api/notificacoes").json()["itens"]
     aviso = next(a for a in avisos if a["tipo"] == "SA_AGUARDANDO_PRECIFICADOR")
-    assert aviso["link"] == f"/sa?cop={cop['numero']}" and "R$/kg do precificador" in aviso["texto"]
+    assert aviso["link"] == f"/sa?cop={cop['numero']}" and "PREÇO/KG" in aviso["texto"]
 
     sa = client.get("/api/sas").json()["itens"][0]
     r = client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5, "ncm": "99999999", "pedido": "X1"}, headers=h)

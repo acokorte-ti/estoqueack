@@ -117,7 +117,7 @@ def test_peca_inteira_corte_itu_conclui_e_sobra_vira_b2(amb):
     hrj = entrar(client, u["rj"])
     assert any(s["id"] == sa["id"] for s in client.get("/api/sas", headers=hrj).json()["itens"])
     r = client.post("/api/sas/nf", json=nf, headers=hrj)
-    assert r.status_code == 400 and "SA confirmado" in _falta(r) and "R$/kg" in _falta(r)
+    assert r.status_code == 400 and "SA confirmado" in _falta(r) and "PREÇO/KG" in _falta(r)
     h = entrar(client, u["itu"])
     from app.integrations.mega.gateway import SituacaoSa
     fab.obter().situacoes_sa[70009] = SituacaoSa(70009, True, "SA PECA", True, date.today(), 10)

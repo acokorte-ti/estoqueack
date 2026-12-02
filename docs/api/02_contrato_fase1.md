@@ -212,13 +212,14 @@ Vale quando `sobra_kg > 0` e `sobra_na_bitola: false` (sobra na bitola continua 
 ```json
 { "id": 3, "origem": "COP", "situacao": "PENDENTE", "data": "2026-11-03", "op": 100592, "cliente": "...",
   "item_codigo": 777, "item_descricao": "...", "pedido": "1-4521", "material": "H13", "dimensao": "33X105",
-  "conteiner": "CH33K", "quantidade": 12, "peso_kg": 85.0, "rs_kg": null, "valor_precificador": null,
+  "conteiner": "CH33K", "quantidade": 12, "peso_kg": 85.0, "rs_kg": null, "valor_precificador": null, "tx_custo_fixo": 1.4,
   "sa_codigo": 50001, "sa_codigo_sugerido": 50001, "sa_novo": false, "outros_codigos": [39294],
   "sa_descricao": "...", "ncm": "...", "icms": "...", "ipi": "...", "nf": { "numero": "556", "emitente": "FIO_CERTO" },
   "cop": { "id": 1, "numero": 601, "situacao": "FECHADO" }, "solicitacao_id": 7, "lote_id": 12,
   "exportado_renato_em": null, "alterado_apos_exportar": false, "atrasado": false }
 ```
 
+- `valor_precificador` = PREÇO/KG (`rs_kg`) × `tx_custo_fixo` × peso ÷ quantidade, em centavos; `tx_custo_fixo` é a taxa gravada no SA junto com o PREÇO/KG (sem ela, a da T23 `TX_CUSTO_FIXO`) (2026-12-02).
 - `sa_novo: true` → linha "SA novo – cadastrar no Mega". `atrasado: true` → vermelho (48 h sem confirmação).
 - `avisos[]` (R026, v3.1; aviso cinza, não bloqueia): `{ codigo, nivel: "ALERTA", mensagem, … }`. `NF_DIFERENTE_MEGA` (NF informada ≠ NF da entrada do SA no Mega; traz `nf`, `nf_mega`) e `IPI_DIFERENTE_MEGA` (IPI do histórico ≠ IPI do NCM no Mega; traz `ipi`, `ipi_mega` em %). `IPI_DIFERENTE_MEGA` também aparece como ALERTA no `/codigo/validar`; `NF_DIFERENTE_MEGA` também no `/cops/{id}/enviar/validar` (com `dados.itens`).
 - **SA só fecha com o precificador (spec v3.19, 2026-11-19):** a linha só vira `CONFIRMADO` com o SA achado no Mega **e** `rs_kg` > 0 (fora `origem: "CARGA"`). Achado no Mega sem `rs_kg`, fica `AGUARDANDO_MEGA` com `"sa_no_mega": true`; o `PATCH` que grava o `rs_kg` fecha a linha na hora (sem ler o Mega de novo) e devolve `situacao: "CONFIRMADO"`. Campos novos em cada item: `sa_no_mega` (bool) e `precificador_obrigatorio` (bool, `false` só no histórico da carga). Gravar outro código apaga o que o Mega disse do anterior.
@@ -322,6 +323,7 @@ Respondem um arquivo `.xlsx` (download direto; `Content-Disposition: attachment`
 | T04 (agrupado por liga × bitola, 2026-11-11) | `GET /api/exportar/lotes-agrupado.xlsx` (colunas "Liga × bitola" e "Código(s) Itu") | os de `GET /api/lotes` |
 | T08 "Exportar" | `GET /api/exportar/solicitacoes.xlsx` | os de `GET /api/solicitacoes` |
 | T14 "Exportar pedidos selecionados" | `GET /api/exportar/sas.xlsx?ids=3&ids=4` | `ids`, ou os de `GET /api/sas` |
+| T14 ao gravar o PREÇO/KG (2026-12-02) | `GET /api/exportar/listagem-faturamento.xlsx?sa=3` (`listagem_faturamento_COP_<n>_<AAAAMMDD_HHMM>.xlsx`; sem COP, `..._OP_<op>_...`) | `sa`: o SA gravado; a listagem traz todos os SAs do COP dele. Mesmos perfis do `sas.xlsx`; SA que o perfil não vê dá 404 |
 
 O de SA sai no **layout da planilha de SA** (DATA, OP, CLIENTE, COD. ITEM, MATERIAL, DIMENSÃO, ORIGEM, QTDE, PESO, VALOR PRECIFICADOR, COD.MEGA SEMI ACAB., DESCRIÇÃO, NCM, ICMS, IPI, PEDIDO, NF) mais COP e situação. 📋 F1.1: "Exportar SAs novos para o Renato" com a marca de exportado.
 

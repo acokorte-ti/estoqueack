@@ -153,7 +153,7 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     await page.getByRole("button", { name: "Fechar COP" }).click();
     await page.getByRole("dialog", { name: `Fechar COP ${estado.cop}` }).getByRole("button", { name: "Fechar COP" }).click();
     await aviso(page, "COP fechado. Itu foi avisado para fazer os SAs.");
-    await expect(page.getByText("Fechado · SA e precificador em Itu")).toBeVisible();
+    await expect(page.getByText("Fechado · SA e PREÇO/KG em Itu")).toBeVisible();
     await expect(page.getByText(/SAs confirmados em Itu: 0 de 1/)).toBeVisible();
     await semErroDeCampo(page);
   });
@@ -169,14 +169,17 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     await semErroDeCampo(page);
   });
 
-  test("e2. Cadastro de SA: Financeiro grava o R$/kg do precificador", async ({ page }) => {
+  test("e2. Cadastro de SA: Financeiro grava o PREÇO/KG", async ({ page }) => {
     await entrar(page, "financeiro");
     await irPeloMenu(page, "Cadastro de SA");
     const cartao = page.getByRole("article", { name: `OP ${OP_RJ}` });
-    await cartao.getByRole("textbox", { name: /R\$\/kg do precificador/ }).fill("12,50");
-    await cartao.getByRole("button", { name: `Gravar o R$/kg do precificador da OP ${OP_RJ}` }).click();
-    await aviso(page, `R$/kg do precificador gravado na OP ${OP_RJ}.`);
-    await expect(page.getByRole("article", { name: `OP ${OP_RJ}` }).getByRole("textbox", { name: /R\$\/kg do precificador/ })).toHaveValue("12,5");
+    await cartao.getByRole("textbox", { name: /PREÇO\/KG/ }).fill("12,50");
+    // Eduardo, 2026-12-02: gravar o PREÇO/KG baixa a listagem para faturamento do COP (.xlsx)
+    const baixou = page.waitForEvent("download");
+    await cartao.getByRole("button", { name: `Gravar o PREÇO/KG da OP ${OP_RJ}` }).click();
+    expect((await baixou).suggestedFilename()).toMatch(/^listagem_faturamento_COP_\d+_\d{8}_\d{4}\.xlsx$/);
+    await aviso(page, `PREÇO/KG gravado na OP ${OP_RJ}. Listagem para faturamento baixada.`);
+    await expect(page.getByRole("article", { name: `OP ${OP_RJ}` }).getByRole("textbox", { name: /PREÇO\/KG/ })).toHaveValue("12,5");
     await semErroDeCampo(page);
   });
 
@@ -194,7 +197,7 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     await irPeloMenu(page, "Montar envio (COP)");
     await page.getByRole("link", { name: estado.cop, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`COP nº ${estado.cop}`);
-    await expect(page.getByText(/SAs confirmados em Itu: 1 de 1 · R\$\/kg do precificador: 1 de 1 · NF informada: 0 de 1/)).toBeVisible();
+    await expect(page.getByText(/SAs confirmados em Itu: 1 de 1 · PREÇO\/KG: 1 de 1 · NF informada: 0 de 1/)).toBeVisible();
 
     await page.getByRole("button", { name: "Informar NF" }).click();
     const nf = page.getByRole("dialog", { name: `NF de transferência do COP ${estado.cop}` });

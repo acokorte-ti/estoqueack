@@ -30,8 +30,8 @@ export interface CortePronto { liberacao_id: number; solicitacao_id: number; op:
 
 export const SITUACAO_COP: Record<SituacaoCop, { nome: string; classe: string }> = {
   ABERTO: { nome: "Aberto", classe: "" },
-  FECHADO: { nome: "Fechado · SA e precificador em Itu", classe: "atencao" },
-  AGUARDANDO_NF: { nome: "SA e precificador prontos · falta NF", classe: "info" },
+  FECHADO: { nome: "Fechado · SA e PREÇO/KG em Itu", classe: "atencao" },
+  AGUARDANDO_NF: { nome: "SA e PREÇO/KG prontos · falta NF", classe: "info" },
   ENVIADO: { nome: "Enviado · em trânsito", classe: "info" },
   RECEBIDO_PARCIAL: { nome: "Recebido parcial", classe: "atencao" },
   RECEBIDO: { nome: "Recebido", classe: "ok" },

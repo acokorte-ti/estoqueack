@@ -128,19 +128,22 @@ CAMPOS_EDITAVEIS = ("rs_kg", "sa_descricao", "ncm", "icms", "ipi", "pedido", "qu
 def editar(db: Session, sa_id: int, dados: dict[str, Any], *, usuario: Usuario, ip: str | None) -> CadastroSa:
     sa = obter(db, sa_id, travar=True)
     if sa.situacao == "CONFIRMADO" and set(dados) - {"rs_kg"}:
-        raise ErroNegocio("SA confirmado no Mega: só o R$/kg pode ser alterado.")
+        raise ErroNegocio("SA confirmado no Mega: só o PREÇO/KG pode ser alterado.")
     if "rs_kg" in dados and not dados["rs_kg"] and sa.origem != "CARGA":
         # spec v3.16 T14 [proposta, P44(d)]: depois da NF, o R$/kg pode ser corrigido, mas não apagado
         if sa.nf_id is not None:
-            raise ErroNegocio("A NF de transferência já foi informada: o R$/kg pode ser corrigido, mas não apagado.")
+            raise ErroNegocio("A NF de transferência já foi informada: o PREÇO/KG pode ser corrigido, mas não apagado.")
         # spec v3.19 T14 (Eduardo, 2026-11-19): o SA só fecha com o precificador, então o fechado não fica sem ele
         if sa.situacao == "CONFIRMADO":
-            raise ErroNegocio("SA fechado: o R$/kg do precificador pode ser corrigido, mas não apagado.")
+            raise ErroNegocio("SA fechado: o PREÇO/KG pode ser corrigido, mas não apagado.")
     pronto_antes = sa.cop_item_id is not None and _cop_pronto(db, db.get(CopItem, sa.cop_item_id).cop)
     antes = {c: getattr(sa, c) for c in dados}
     for c, v in dados.items():
         if c in CAMPOS_EDITAVEIS:
             setattr(sa, c, v)
+    if dados.get("rs_kg"):
+        # Eduardo, 2026-12-02: o SA guarda a taxa de custo fixo do dia em que o PREÇO/KG foi gravado
+        sa.dados_extra = {**(sa.dados_extra or {}), "tx_custo_fixo": parametro(db, "TX_CUSTO_FIXO")}
     _marcar_alteracao(db, sa)
     # o SA que já estava no Mega esperando o precificador fecha aqui (o aviso ao RJ sai dentro de _fechar)
     if not _fechar(db, sa):
@@ -357,11 +360,34 @@ def tem_precificador(sa: CadastroSa | None) -> bool:
     return sa is not None and sa.rs_kg is not None and float(sa.rs_kg) > 0
 
 
-def valor_precificador(sa: CadastroSa) -> float | None:
-    """Valor precificador por peça: R$/kg × peso ÷ quantidade (T14)."""
+def taxa_custo_fixo(db: Session, sa: CadastroSa) -> float:
+    """TX.C.FIXO da listagem para faturamento: a gravada no SA junto com o PREÇO/KG; sem ela, a da T23."""
+    tx = (sa.dados_extra or {}).get("tx_custo_fixo")
+    return float(tx) if tx else parametro(db, "TX_CUSTO_FIXO")
+
+
+def valor_unitario(db: Session, sa: CadastroSa) -> float | None:
+    """vr.unit da listagem para faturamento, sem arredondar (como a planilha): PREÇO/KG × taxa × kg ÷ peças."""
     if sa.rs_kg and sa.peso_kg and sa.quantidade:
-        return round(sa.rs_kg * sa.peso_kg / sa.quantidade, 2)
+        return sa.rs_kg * taxa_custo_fixo(db, sa) * sa.peso_kg / sa.quantidade
     return None
+
+
+def valor_precificador(db: Session, sa: CadastroSa) -> float | None:
+    """Valor por peça mostrado na T14/T11: o vr.unit da listagem para faturamento, em centavos."""
+    v = valor_unitario(db, sa)
+    return round(v, 2) if v is not None else None
+
+
+def linhas_listagem(db: Session, sa: CadastroSa) -> tuple[list[CadastroSa], int | None]:
+    """SAs da listagem para faturamento (Eduardo, 2026-12-02): todos os do COP do SA, na ordem dos itens; corte
+    em Itu sem COP, só o próprio. Devolve (SAs, número do COP)."""
+    if not sa.cop_item_id:
+        return [sa], None
+    cop = db.get(CopItem, sa.cop_item_id).cop
+    ids = [i.id for i in cop.itens]
+    por_item = {s.cop_item_id: s for s in db.scalars(select(CadastroSa).where(CadastroSa.cop_item_id.in_(ids)))}
+    return [por_item[i] for i in ids if i in por_item], cop.numero
 
 
 def pendencias_nf(db: Session, itens: list[CopItem]) -> tuple[list[CopItem], list[CopItem]]:
@@ -384,8 +410,8 @@ def pendencias_nf(db: Session, itens: list[CopItem]) -> tuple[list[CopItem], lis
 
 def frase_nf_bloqueada(sem_sa: int, sem_rs: int) -> str:
     falta = [x for x in (f"SA confirmado em {sem_sa} item(ns)" if sem_sa else "",
-                         f"R$/kg do precificador em {sem_rs} item(ns)" if sem_rs else "") if x]
-    return ("A NF de transferência só pode ser informada depois do SA confirmado e do R$/kg do precificador "
+                         f"PREÇO/KG em {sem_rs} item(ns)" if sem_rs else "") if x]
+    return ("A NF de transferência só pode ser informada depois do SA confirmado e do PREÇO/KG "
             f"(Cadastro de SA). Falta {' e '.join(falta)}.")
 
 
@@ -401,7 +427,7 @@ def _avisar_se_cop_pronto(db: Session, sa: CadastroSa, *, antes: bool = False) -
     cop = db.get(CopItem, sa.cop_item_id).cop
     if not antes and _cop_pronto(db, cop):
         notificar(db, perfis=("OPERACAO_RJ",), tipo="COP_SA_PRONTO",
-                  texto=f"COP {cop.numero}: todos os SAs e o precificador prontos. Informe a NF e envie.",
+                  texto=f"COP {cop.numero}: todos os SAs e o PREÇO/KG prontos. Informe a NF e envie.",
                   link=f"/cops/{cop.id}")
 
 
@@ -478,13 +504,14 @@ def listar(db: Session, f: dict[str, Any], usuario: Usuario | None = None) -> li
 
 def para_dict(db: Session, sa: CadastroSa) -> dict[str, Any]:
     cop = sa.cop_item.cop if sa.cop_item else None
-    valor = valor_precificador(sa)
+    valor = valor_precificador(db, sa)
     sug = sugerir(db, sa.item_codigo, exceto_id=sa.id) if sa.situacao != "CONFIRMADO" else None
     return {
         "id": sa.id, "origem": sa.origem, "situacao": sa.situacao, "data": sa.data.isoformat(), "op": sa.op,
         "cliente": sa.cliente, "item_codigo": sa.item_codigo, "item_descricao": sa.item_descricao, "pedido": sa.pedido,
         "material": sa.material, "dimensao": sa.dimensao, "conteiner": sa.conteiner, "quantidade": sa.quantidade,
-        "peso_kg": sa.peso_kg, "rs_kg": sa.rs_kg, "valor_precificador": valor, "sa_codigo": sa.sa_codigo,
+        "peso_kg": sa.peso_kg, "rs_kg": sa.rs_kg, "valor_precificador": valor, "tx_custo_fixo": taxa_custo_fixo(db, sa),
+        "sa_codigo": sa.sa_codigo,
         "sa_codigo_sugerido": sa.sa_codigo_sugerido, "sa_novo": sa.sa_novo,
         "outros_codigos": sug.outros if sug else [], "sa_descricao": sa.sa_descricao, "ncm": sa.ncm, "icms": sa.icms,
         "ipi": sa.ipi, "nf": {"numero": sa.nf.numero, "emitente": sa.nf.emitente} if sa.nf else None,

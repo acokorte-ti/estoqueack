@@ -7,7 +7,7 @@ import { MODO_NOME } from "../api/solicitacao";
 import Janela, { fecharJanela } from "../components/Janela";
 import PainelValidacao, { confirmacoesValidas, JUSTIFICATIVA_MIN, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
 
-const ETAPAS = ["Montar", "Fechar", "SA e precificador em Itu", "NF", "Enviar", "Recebido"];
+const ETAPAS = ["Montar", "Fechar", "SA e PREÇO/KG em Itu", "NF", "Enviar", "Recebido"];
 function etapa(c: Cop): number {
   if (c.situacao === "ABERTO") return 0;
   if (c.situacao === "FECHADO") return 2;
@@ -56,7 +56,7 @@ export default function CopDetalhe() {
   // spec v3.16 T11: a NF só libera com SA confirmado e R$/kg em todos os itens (ou em todos os selecionados)
   const faltam = faltasNf(sel.length ? itens.filter((i) => sel.includes(i.id)) : itens);
   const nfLiberada = !faltam.sa && !faltam.rs;
-  const motivoNf = nfLiberada ? "" : `Falta ${[faltam.sa ? `SA confirmado em ${faltam.sa} item(ns)` : "", faltam.rs ? `R$/kg do precificador em ${faltam.rs} item(ns)` : ""].filter(Boolean).join(" e ")} (Cadastro de SA, em Itu).`;
+  const motivoNf = nfLiberada ? "" : `Falta ${[faltam.sa ? `SA confirmado em ${faltam.sa} item(ns)` : "", faltam.rs ? `PREÇO/KG em ${faltam.rs} item(ns)` : ""].filter(Boolean).join(" e ")} (Cadastro de SA, em Itu).`;
   const e = etapa(c);
   // spec v3.23 T11: "Excluir COP" para quem abriu o COP e para o Admin, antes do envio e sem SA confirmado
   const autor = !!usuario && c.criado_por_id !== null && c.criado_por_id !== undefined && c.criado_por_id === usuario.id;
@@ -92,8 +92,8 @@ export default function CopDetalhe() {
       {fechado && (
         <p className={saOk === itens.length && comRs === itens.length && comNf === itens.length ? "validacao ok" : "validacao alerta"}>
           <span>
-            SAs confirmados em Itu: <strong>{saOk} de {itens.length}</strong> · R$/kg do precificador: <strong>{comRs} de {itens.length}</strong> · NF informada: <strong>{comNf} de {itens.length}</strong>.
-            {(saOk < itens.length || comRs < itens.length) && " Itu está fazendo os SAs e o precificador a partir deste COP; a NF libera quando os dois estiverem prontos."}
+            SAs confirmados em Itu: <strong>{saOk} de {itens.length}</strong> · PREÇO/KG: <strong>{comRs} de {itens.length}</strong> · NF informada: <strong>{comNf} de {itens.length}</strong>.
+            {(saOk < itens.length || comRs < itens.length) && " Itu está fazendo os SAs e o PREÇO/KG a partir deste COP; a NF libera quando os dois estiverem prontos."}
             {saOk === itens.length && comRs === itens.length && comNf < itens.length && " Informe a NF de transferência."}
           </span>
         </p>
@@ -145,8 +145,8 @@ export default function CopDetalhe() {
                       {i.sa ? <span className={`etiqueta ${SA_ITEM[i.sa.situacao]?.classe ?? ""}`}>{SA_ITEM[i.sa.situacao]?.nome ?? i.sa.situacao}</span> : aberto ? "—" : <span className="etiqueta">sem SA</span>}
                       {i.sa?.sa_codigo && <><br /><span className="desc">{i.sa.sa_codigo}</span></>}
                       {i.sa && (temPrecificador(i)
-                        ? <><br /><span className="desc">R$ {rsKg(i.sa.rs_kg ?? 0)}/kg{i.sa.valor_precificador != null && ` · precificador R$ ${reais(i.sa.valor_precificador)} por peça`}</span></>
-                        : !aberto && <><br /><span className="etiqueta atencao">falta R$/kg</span></>)}
+                        ? <><br /><span className="desc">R$ {rsKg(i.sa.rs_kg ?? 0)}/kg{i.sa.valor_precificador != null && ` · R$ ${reais(i.sa.valor_precificador)} por peça`}</span></>
+                        : !aberto && <><br /><span className="etiqueta atencao">falta PREÇO/KG</span></>)}
                     </td>
                     <td>{i.nf ? `${i.nf.numero} · ${nomeEmitente(i.nf.emitente)}` : "—"}</td>
                     {!aberto && !fechado && (
@@ -316,7 +316,7 @@ function JanelaFechar({ cop, aoFechar, aoGravar }: { cop: Cop; aoFechar: () => v
   return (
     <Janela titulo={`Fechar COP ${cop.numero}`} aoFechar={aoFechar}>
       <p>Ao fechar, o COP não aceita mais itens e o sistema cria <strong>um pedido de SA por item ({cop.qtd_itens})</strong> em "Cadastro de SA", em Itu.</p>
-      <p className="desc">Depois, Itu confirma os SAs e preenche o R$/kg do precificador. Só então o botão "Informar NF" libera; o "Enviar" libera com a NF informada.</p>
+      <p className="desc">Depois, Itu confirma os SAs e preenche o PREÇO/KG. Só então o botão "Informar NF" libera; o "Enviar" libera com a NF informada.</p>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <div className="botoes">
         <button className="primario" disabled={ocupado} onClick={() => void ok()}>Fechar COP</button>

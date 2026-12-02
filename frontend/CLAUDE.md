@@ -6,6 +6,7 @@ Regras do frontend. Valem junto com o `CLAUDE.md` da raiz.
 
 - **Campos, botões e regras vêm da especificação** (`docs/03_especificacao_funcional.md`, seção da tela). Faltou algo → pedido ao `funcional`, não inventar regra.
 - **Formato da API vem do contrato** (`docs/api/02_contrato_fase1.md`, seção da tela). Não ler código do backend para descobrir formato; se o contrato estiver errado ou faltando, pedido ao `tecnico`.
+- **Corpo de toda gravação é checado no build:** `api.post/put/patch(url, { … } satisfies Corpo<"Schema">)` ou a função que monta o corpo devolve `Corpo<"Schema">` (`src/api/cliente.ts`; o schema de cada rota está em `src/api/openapi.json`, `paths` → `requestBody`). Os dois arquivos são gerados, não editar à mão: API mudou → `python scripts/exportar_openapi.py` (raiz) e `npm run tipos-api` (aqui), e commitar `openapi.json` e `esquema.d.ts`.
 - Guia de UX: `docs/ux/01_guia_ux.md`. Tema: `docs/ux/02_tema_visual.md` e tokens em `src/styles/tema.css` (toda tela usa os tokens).
 
 ## Padrões de tela

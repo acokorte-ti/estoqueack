@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api/cliente";
+import { api, type Corpo } from "../api/cliente";
 
 interface Liga { id: number; codigo: string; nome: string; apelidos: string[]; densidade: number; ativo: boolean }
 
@@ -19,7 +19,7 @@ export default function Ligas() {
     setMsg("");
     const valor = Number((editando[l.id] ?? "").replace(",", "."));
     try {
-      await api.patch(`/ligas/${l.id}`, { densidade: valor });
+      await api.patch(`/ligas/${l.id}`, { densidade: valor } satisfies Corpo<"LigaAtualizar">);
       setMsg(`Densidade de ${l.codigo} salva: ${valor.toLocaleString("pt-BR")} g/cm³.`);
       const { [l.id]: _, ...resto } = editando;
       void _;

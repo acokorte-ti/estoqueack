@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, LOGIN_PADRAO, NOME_PERFIL, type Perfil, type Usuario } from "../api/cliente";
+import { api, LOGIN_PADRAO, NOME_PERFIL, type Corpo, type Perfil, type Usuario } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import CampoSenha from "../components/CampoSenha";
 
@@ -61,7 +61,7 @@ export default function Usuarios() {
     if (!ed) return;
     setErroEd("");
     try {
-      const corpo: Record<string, unknown> = { nome: ed.nome.trim(), perfil: ed.perfil, planta: ed.planta };
+      const corpo: Corpo<"UsuarioAtualizar"> = { nome: ed.nome.trim(), perfil: ed.perfil, planta: ed.planta };
       if (ed.email.trim()) corpo.email = ed.email.trim();
       await api.patch(`/usuarios/${ed.id}`, corpo);
       janelaEd.current?.close();
@@ -88,7 +88,7 @@ export default function Usuarios() {
         email: form.email.trim() || null,
         senha: form.senha || null,
         trocar_senha: form.senha === "" || form.trocar_senha,
-      });
+      } satisfies Corpo<"UsuarioCriar">);
       setAviso({ nome: r.usuario.nome, senha: r.senha_temporaria, acao: "criado" });
       setForm({ ...VAZIO, perfil: form.perfil, planta: form.planta });
       void carregar();
@@ -114,7 +114,7 @@ export default function Usuarios() {
       const r = await api.post<Criado>(`/usuarios/${alvo.id}/redefinir-senha`, {
         senha: red.senha || null,
         trocar_senha: red.senha === "" || red.trocar_senha,
-      });
+      } satisfies Corpo<"RedefinirPorAdmin">);
       janela.current?.close();
       setAviso({ nome: alvo.nome, senha: r.senha_temporaria, acao: "redefinida" });
       void carregar();
@@ -125,7 +125,7 @@ export default function Usuarios() {
 
   async function alternarAtivo(u: Usuario) {
     try {
-      await api.patch(`/usuarios/${u.id}`, { ativo: !u.ativo });
+      await api.patch(`/usuarios/${u.id}`, { ativo: !u.ativo } satisfies Corpo<"UsuarioAtualizar">);
       void carregar();
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Erro ao alterar usuário.");

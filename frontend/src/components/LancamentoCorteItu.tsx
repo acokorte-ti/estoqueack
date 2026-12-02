@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { api, ESTOQUE_NOME, kg, num, pct, validacaoDoErro, type Ocorrencia, type Validacao } from "../api/cliente";
+import { api, ESTOQUE_NOME, kg, num, pct, validacaoDoErro, type Corpo, type Ocorrencia, type Validacao } from "../api/cliente";
 import PainelValidacao, { confirmacoesValidas, podeGravar, type Confirmacoes } from "./PainelValidacao";
 import { diasDe, textoPeca, type PecaPesoReal } from "../api/pesoReal";
 
@@ -102,19 +102,24 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
   const ocsPainel = v ? v.ocorrencias.filter((o) => !(sobraFora && NO_QUADRO_RETO.some((c) => o.codigo.startsWith(c))
     && (o.codigo.startsWith("REGRA_RETO_NAO_CONFERIDA") || !!regra))) : [];
   const regraPendente = sobraFora && !conferiRegra;
-  const corpo = (c: Confirmacoes, conferi = conferiRegra) => ({
-    op: op?.numero, lote_id: lote?.id, consumo_kg: num(f.consumo), sobra_kg: num(f.sobra) ?? 0, sobra_na_bitola: f.naBitola || redondo,
-    pecas: num(f.pecas) ?? null, peso_usado_kg: num(f.usado) ?? null, previsto_kg: previsto ?? null,
-    data_corte: f.data || null, observacao: f.obs.trim() || null, op_manual: megaFora ? { item_codigo: null, cliente: null } : null,
-    consumo_misto: misto,
-    sobra_espessura_mm: sobraFora && !redondo ? num(f.esp) ?? null : null,
-    sobra_largura_mm: sobraFora && !redondo ? num(f.larg) ?? null : null,
-    sobra_vai_para_reto: sobraFora && redondo ? f.paraReto : null,
-    sobra_diametro_mm: sobraFora && redondo && f.paraReto === false ? num(f.diam) ?? null : null,
-    // sem sobra fora da bitola a caixa não aparece: vai false (null dava 422 "Confira o campo conferi_regra_reto")
-    conferi_regra_reto: sobraFora ? conferi : false,
-    confirmacoes: c,
-  });
+  /** Corpo do POST /cortes-itu(/validar); null enquanto faltar OP, lote ou consumo (os botões ficam cinza). */
+  const corpo = (c: Confirmacoes, conferi = conferiRegra): Corpo<"CorteItuCorpo"> | null => {
+    const consumo = num(f.consumo);
+    if (!op || !lote || consumo === undefined) return null;
+    return {
+      op: op.numero, lote_id: lote.id, consumo_kg: consumo, sobra_kg: num(f.sobra) ?? 0, sobra_na_bitola: f.naBitola || redondo,
+      pecas: num(f.pecas) ?? null, peso_usado_kg: num(f.usado) ?? null, previsto_kg: previsto ?? null,
+      data_corte: f.data || null, observacao: f.obs.trim() || null, op_manual: megaFora ? { item_codigo: null, cliente: null } : null,
+      consumo_misto: misto,
+      sobra_espessura_mm: sobraFora && !redondo ? num(f.esp) ?? null : null,
+      sobra_largura_mm: sobraFora && !redondo ? num(f.larg) ?? null : null,
+      sobra_vai_para_reto: sobraFora && redondo ? f.paraReto : null,
+      sobra_diametro_mm: sobraFora && redondo && f.paraReto === false ? num(f.diam) ?? null : null,
+      // sem sobra fora da bitola a caixa não aparece: vai false (null dava 422 "Confira o campo conferi_regra_reto")
+      conferi_regra_reto: sobraFora ? conferi : false,
+      confirmacoes: c,
+    };
+  };
   const pronto = !!op && !!lote && (num(f.consumo) ?? 0) > 0 && medidaOk;
   const semConsumo = !((num(f.consumo) ?? 0) > 0);
   const semEsp = sobraFora && !((num(f.esp) ?? 0) > 0);
@@ -124,10 +129,12 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
     semEsp && "Espessura da sobra", semLarg && "Largura da sobra"].filter((x): x is string => !!x);
 
   async function conferir() {
+    const b = corpo({});
+    if (!b) return;
     setErro("");
     setOcupado(true);
     try {
-      setV(await api.post<Validacao<Resultado>>("/cortes-itu/validar", corpo({})));
+      setV(await api.post<Validacao<Resultado>>("/cortes-itu/validar", b));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível conferir.");
     } finally {
@@ -136,11 +143,12 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
   }
 
   async function confirmar() {
-    if (!v) return;
+    const b = v && corpo(confirmacoesValidas(v.ocorrencias, conf));
+    if (!v || !b) return;
     setErro("");
     setOcupado(true);
     try {
-      setGravado(await api.post<Gravado>("/cortes-itu", corpo(confirmacoesValidas(v.ocorrencias, conf))));
+      setGravado(await api.post<Gravado>("/cortes-itu", b));
       aoGravar?.();
     } catch (e) {
       const x = validacaoDoErro<Resultado>(e);

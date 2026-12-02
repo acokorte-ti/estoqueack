@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, data, kg, num, qs, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, kg, num, qs, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import { enviarPendentes, type AnexoPendente } from "../api/anexos";
 import { AnexosPendentes } from "../components/Anexos";
@@ -21,7 +21,9 @@ interface Pendencia {
 interface Lista { itens: Pendencia[]; total: number; limite_kg: number; abertas: number; mega_indisponivel?: boolean; aviso?: string | null; ultima_sincronizacao?: string | null }
 interface Previa { diferenca_kg?: number; diferenca_restante_kg?: number; peso_sugerido_kg?: number; nf?: string | null; data_entrada?: string | null;
   item_novo?: { liga: string; formato: string; bitola: string } | null }
-interface Motivo { codigo: string; descricao: string }
+/** Motivo de "não é entrada": os códigos vêm de /entradas-mega/motivos e são os que o POST aceita. */
+type CodigoMotivo = Corpo<"NaoEntrada">["motivo"];
+interface Motivo { codigo: CodigoMotivo; descricao: string }
 
 const SITUACAO: Record<Situacao, { nome: string; classe: string }> = {
   ABERTA: { nome: "Aberta", classe: "atencao" }, RESOLVIDA: { nome: "Resolvida", classe: "ok" },
@@ -133,7 +135,7 @@ function JanelaCriarLote({ p, aoFechar, aoGravar }: { p: Pendencia; aoFechar: ()
   const [ocupado, setOcupado] = useState(false);
   const mudar = (x: Partial<typeof f>) => { setF({ ...f, ...x }); setV(null); };
 
-  const corpo = (c: Confirmacoes) => ({
+  const corpo = (c: Confirmacoes): Corpo<"CriarLote"> => ({
     peso_kg: num(f.peso) ?? 0, conteiner: f.sem ? undefined : f.conteiner.trim().toUpperCase() || undefined, sem_conteiner: f.sem || undefined,
     pecas: num(f.pecas), data_entrada: f.data || undefined, nf: f.nf.trim() || undefined, observacao: f.obs.trim() || undefined,
     // contrato §16.4 (v3.15 T15): dados da NF e R$/kg (valor unitário), todos opcionais
@@ -234,7 +236,7 @@ function JanelaCriarLote({ p, aoFechar, aoGravar }: { p: Pendencia; aoFechar: ()
 
 function JanelaNaoEntrada({ p, aoFechar, aoGravar }: { p: Pendencia; aoFechar: () => void; aoGravar: () => void }) {
   const [motivos, setMotivos] = useState<Motivo[]>([]);
-  const [motivo, setMotivo] = useState("");
+  const [motivo, setMotivo] = useState<CodigoMotivo | "">("");
   const [j, setJ] = useState("");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -242,8 +244,9 @@ function JanelaNaoEntrada({ p, aoFechar, aoGravar }: { p: Pendencia; aoFechar: (
   const falta = JUSTIFICATIVA_MIN - j.trim().length;
   async function ok(e: FormEvent) {
     e.preventDefault();
+    if (!motivo) return; // o botão fica cinza sem motivo
     setErro(""); setOcupado(true);
-    try { await api.post(`/entradas-mega/${p.id}/nao-e-entrada`, { motivo, justificativa: j.trim() }); aoGravar(); }
+    try { await api.post(`/entradas-mega/${p.id}/nao-e-entrada`, { motivo, justificativa: j.trim() } satisfies Corpo<"NaoEntrada">); aoGravar(); }
     catch (err) { setErro(err instanceof Error ? err.message : "Não foi possível concluir."); }
     finally { setOcupado(false); }
   }
@@ -252,7 +255,7 @@ function JanelaNaoEntrada({ p, aoFechar, aoGravar }: { p: Pendencia; aoFechar: (
       <form onSubmit={(e) => void ok(e)} className="bloco-passo" style={{ gap: "var(--esp-4)" }}>
         <p className="desc">Os {kg(p.diferenca_kg)} kg ficam como diferença explicada e não voltam na próxima sincronização. Se o Mega subir de novo, só o aumento gera nova pendência.</p>
         <label>Motivo
-          <select value={motivo} onChange={(e) => setMotivo(e.target.value)} autoFocus>
+          <select value={motivo} onChange={(e) => setMotivo(e.target.value as CodigoMotivo | "")} autoFocus>
             <option value="">Escolha</option>
             {motivos.map((m) => <option key={m.codigo} value={m.codigo}>{m.descricao}</option>)}
           </select>
@@ -276,7 +279,7 @@ function JanelaReabrir({ p, aoFechar, aoGravar }: { p: Pendencia; aoFechar: () =
   async function ok(e: FormEvent) {
     e.preventDefault();
     setErro(""); setOcupado(true);
-    try { await api.post(`/entradas-mega/${p.id}/reabrir`, { justificativa: j.trim() }); aoGravar(); }
+    try { await api.post(`/entradas-mega/${p.id}/reabrir`, { justificativa: j.trim() } satisfies Corpo<"Reabrir">); aoGravar(); }
     catch (err) { setErro(err instanceof Error ? err.message : "Não foi possível reabrir."); }
     finally { setOcupado(false); }
   }

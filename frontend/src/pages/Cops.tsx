@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, data, kg, qs } from "../api/cliente";
+import { api, data, kg, qs, type Corpo } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import { nfTexto, SITUACAO_COP, type Cop, type SituacaoCop } from "../api/cop";
 import Janela, { fecharJanela } from "../components/Janela";
@@ -93,7 +93,7 @@ function JanelaNovoCop({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
     e.preventDefault();
     setErro("");
     try {
-      const c = await api.post<Cop>("/cops", { numero: Number(numero) || null, observacao: obs.trim() || null });
+      const c = await api.post<Cop>("/cops", { numero: Number(numero) || null, observacao: obs.trim() || null } satisfies Corpo<"NovoCop">);
       aoGravar(c.id);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível criar o COP.");

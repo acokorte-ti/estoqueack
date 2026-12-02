@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, data, ESTOQUE_NOME, kg, num, qs, rsKg, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, ESTOQUE_NOME, kg, num, qs, rsKg, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { TIPO_LOTE, type Lote } from "../api/lote";
 import Janela, { fecharJanela } from "../components/Janela";
 import PainelValidacao, { confirmacoesValidas, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
@@ -140,12 +140,13 @@ function JanelaCorrigir({ lote, ligas, aoFechar, aoGravar }: { lote: LoteCorrigi
   const mudar = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setV(null); setErro(""); };
 
   /** Só os campos que mudaram (campo ausente = não muda; contrato §16.7). */
-  function corpo(c: Confirmacoes) {
-    const b: Record<string, unknown> = { confirmacoes: c };
+  function corpo(c: Confirmacoes): Corpo<"Correcao"> {
+    const b: Corpo<"Correcao"> = { confirmacoes: c };
     const n = (s: string) => num(s) ?? null;
     if (f.conteiner.trim().toUpperCase() !== (lote.conteiner ?? "")) b.conteiner = f.conteiner.trim().toUpperCase() || null;
     if (f.liga !== lote.liga) b.liga = f.liga;
-    if (f.formato !== lote.formato) b.formato = f.formato;
+    // o <select> só oferece os 3 formatos que a API aceita
+    if (f.formato !== lote.formato) b.formato = f.formato as NonNullable<Corpo<"Correcao">["formato"]>;
     for (const k of ["espessura", "largura", "diametro"] as const) if (f[k] !== inicial[k]) b[k] = n(f[k]);
     if (f.comprimento_fixado.trim() !== (lote.comprimento_fixado ?? "")) b.comprimento_fixado = f.comprimento_fixado.trim() || null;
     if (f.descricao.trim() !== (lote.descricao ?? "")) b.descricao = f.descricao.trim();

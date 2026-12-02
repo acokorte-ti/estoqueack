@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, qs } from "./cliente";
+import { api, qs, type Corpo } from "./cliente";
 
 /**
  * Pendência "Informar o peso real" da peça inteira do RJ (spec v3.11 §2.2 passo 7, T03, T07, T13; R058/R059).
@@ -100,4 +100,4 @@ export function textoPeca(p: PecaPesoReal): string {
 
 /** "Encerrar pendência" (peça que não vai mais ser cortada), com justificativa (auditoria). */
 export const encerrarPendenciaPesoReal = (id: number, justificativa: string) =>
-  api.post(`/pendencias-peso-real/${id}/encerrar`, { justificativa });
+  api.post(`/pendencias-peso-real/${id}/encerrar`, { justificativa } satisfies Corpo<"app__api__routes__solicitacoes__Justificativa">);

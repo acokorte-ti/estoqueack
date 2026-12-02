@@ -1,5 +1,17 @@
 // Cliente HTTP da API. Sessão em cookie HttpOnly; CSRF enviado no header (double-submit).
 
+import type { components } from "./esquema";
+
+/**
+ * Corpo que a API aceita numa gravação, gerado do modelo Pydantic da rota (`openapi.json` → `esquema.d.ts`).
+ * Toda chamada que grava checa o corpo: `api.post(url, { ... } satisfies Corpo<"X">)` ou a função que monta o corpo
+ * devolve `Corpo<"X">`. Assim, campo que a API não aceita, nome errado ou null onde a API exige valor quebram o
+ * build (o 422 do corte em Itu de 2026-12-01 passou porque ninguém comparava a tela com a API).
+ * O schema de cada rota está em `openapi.json` (paths → requestBody). API mudou: `python scripts/exportar_openapi.py`
+ * na raiz e `npm run tipos-api` aqui, e commitar os dois arquivos gerados.
+ */
+export type Corpo<N extends keyof components["schemas"]> = components["schemas"][N];
+
 export class ErroApi extends Error {
   constructor(public status: number, message: string, public dados?: unknown) {
     super(message);

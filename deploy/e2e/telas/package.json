@@ -1,0 +1,12 @@
+{
+  "name": "estoqueack-e2e-telas",
+  "private": true,
+  "description": "Ponta a ponta pelas telas (Playwright + Chrome instalado): sobe API com banco SQLite descartável, Mega falso e o frontend buildado",
+  "scripts": {
+    "test": "playwright test",
+    "relatorio": "playwright show-report relatorio"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

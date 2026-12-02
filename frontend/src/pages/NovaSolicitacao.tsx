@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, data, ErroApi, ESTOQUE_NOME, kg, num, pct, qs, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, ErroApi, ESTOQUE_NOME, kg, num, pct, qs, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import PainelValidacao, { confirmacoesValidas, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
 import { bloqueiaEm, linkPeca, textoPeca, usePesoReal, type ResumoPesoReal } from "../api/pesoReal";
 import LancamentoCorteItu, { CartaoLote } from "../components/LancamentoCorteItu";
@@ -305,21 +305,27 @@ export default function NovaSolicitacao() {
   const mudarItem = (id: number, p: Partial<ItemCorte>) => setItens(itens.map((i) => (i.lote.id === id ? { ...i, ...p } : i)));
 
   /* ---------- passos 3/4: validar e gravar ---------- */
-  function corpo(enviar: boolean, confirmacoes: Confirmacoes) {
+  /** Corpo do POST /solicitacoes(/validar); null sem OP ou com lote sem peças ("Revisar" fica cinza nesse caso). */
+  function corpo(enviar: boolean, confirmacoes: Confirmacoes): Corpo<"SolicitacaoCorpo"> | null {
+    if (!op) return null;
+    const itens: Corpo<"ItemSolicitacao">[] = [];
+    for (const i of itensRj) {
+      const quantidade = num(i.quantidade);
+      if (quantidade === undefined) return null; // a API exige as peças (inteiro, não null)
+      const b = i.bruto;
+      const temBruto = Object.values(b).some((v) => v.trim() !== "");
+      itens.push({
+        lote_id: i.lote.id, modo: i.modo, quantidade,
+        sobremetal_comprimento_mm: num(i.sobremetal_c) ?? null, sobremetal_largura_mm: num(i.sobremetal_l) ?? null,
+        bruto: temBruto ? { espessura: num(b.espessura) ?? null, largura: num(b.largura) ?? null, diametro: num(b.diametro) ?? null, comprimento: num(b.comprimento) ?? null } : null,
+        comprimento_barra_mm: i.modo === "TRAZER_INTEIRA" ? num(i.comprimento_barra) ?? null : null,
+        instrucao: i.instrucao.trim() || null, instrucao_processo: juntarProcessos(i) || null,
+      });
+    }
     return {
-      op: op?.numero, liga,
+      op: op.numero, liga,
       medida: { formato: medida.formato, ...med },
-      itens: itensRj.map((i) => {
-        const b = i.bruto;
-        const temBruto = Object.values(b).some((v) => v.trim() !== "");
-        return {
-          lote_id: i.lote.id, modo: i.modo, quantidade: num(i.quantidade) ?? null,
-          sobremetal_comprimento_mm: num(i.sobremetal_c) ?? null, sobremetal_largura_mm: num(i.sobremetal_l) ?? null,
-          bruto: temBruto ? { espessura: num(b.espessura) ?? null, largura: num(b.largura) ?? null, diametro: num(b.diametro) ?? null, comprimento: num(b.comprimento) ?? null } : null,
-          comprimento_barra_mm: i.modo === "TRAZER_INTEIRA" ? num(i.comprimento_barra) ?? null : null,
-          instrucao: i.instrucao.trim() || null, instrucao_processo: juntarProcessos(i) || null,
-        };
-      }),
+      itens,
       prazo: prazo || null, observacao: observacao.trim() || null,
       op_manual: megaFora ? { item_codigo: num(opManual.item_codigo) ?? null, item_descricao: opManual.item_descricao.trim(), cliente: opManual.cliente.trim() || null } : null,
       consumo_misto: misto, enviar, confirmacoes,
@@ -327,10 +333,12 @@ export default function NovaSolicitacao() {
   }
 
   async function revisar() {
+    const b = corpo(true, {});
+    if (!b) return;
     setErro("");
     setOcupado(true);
     try {
-      const v = await api.post<Validacao<ResultadoSolic>>("/solicitacoes/validar", corpo(true, {}));
+      const v = await api.post<Validacao<ResultadoSolic>>("/solicitacoes/validar", b);
       setValidacao(v);
       setPasso(4);
     } catch (err) {
@@ -341,11 +349,12 @@ export default function NovaSolicitacao() {
   }
 
   async function gravar(enviar: boolean) {
+    const b = corpo(enviar, validacao ? confirmacoesValidas(validacao.ocorrencias, conf) : {});
+    if (!b) return;
     setErro("");
     setOcupado(true);
     try {
-      const c = validacao ? confirmacoesValidas(validacao.ocorrencias, conf) : {};
-      const r = await api.post<Gravado>("/solicitacoes", corpo(enviar, c));
+      const r = await api.post<Gravado>("/solicitacoes", b);
       setGravado({ enviada: enviar, r });
     } catch (err) {
       const v = validacaoDoErro<ResultadoSolic>(err);

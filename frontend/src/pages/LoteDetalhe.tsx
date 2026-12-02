@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, data, ESTOQUE_NOME, kg, num, qs, rsKg, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, ESTOQUE_NOME, kg, num, qs, rsKg, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import { ORIGEM_ENTRADA, TIPO_LOTE, type Destinacao, type EntradaLote, type LoteDetalhe as TLote, type Movimento, type NoArvore, type Nota } from "../api/lote";
 import Anexos from "../components/Anexos";
 import Janela, { fecharJanela } from "../components/Janela";
-import PainelValidacao, { confirmacoesValidas, JUSTIFICATIVA_MIN, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
+import PainelValidacao, { JUSTIFICATIVA_MIN, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
 
 interface Pagina<T> { itens: T[]; total: number; pagina: number; por_pagina: number }
 type Acao = null | "reserva" | "ajuste" | "origem" | "completar" | { estornar: Movimento };
@@ -68,7 +68,7 @@ export default function LoteDetalhe() {
   async function salvarNota(e: FormEvent) {
     e.preventDefault();
     try {
-      await api.post(`/lotes/${id}/notas`, { texto: novaNota.trim() });
+      await api.post(`/lotes/${id}/notas`, { texto: novaNota.trim() } satisfies Corpo<"NotaEntrada">);
       setNovaNota("");
       setNotas(await api.get<Nota[]>(`/lotes/${id}/notas`));
     } catch (err) {
@@ -301,12 +301,11 @@ function JanelaCompletar({ lote, ent, aoFechar, aoGravar }: { lote: TLote; ent: 
     fornecedor: e?.fornecedor ?? "", cnpj: e?.cnpj ?? "", chave_nfe: e?.chave_nfe ?? "", packing_list: e?.packing_list ?? "",
     di_duimp: e?.di_duimp ?? "", observacao: e?.observacao ?? "", descricao_nf: it?.descricao_nf ?? "", ncm: it?.ncm ?? "",
     peso_bruto_kg: n(it?.peso_bruto_kg), custo_kg: n(it?.custo_kg ?? ent.custo_kg), observacao_item: it?.observacao ?? "",
-  };
+  } satisfies Record<keyof Corpo<"CompletarEntrada">, string>; // um campo da tela para cada campo da API, com o mesmo nome
   type Campo = keyof typeof inicial;
   const [f, setF] = useState(inicial);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const numericos: Campo[] = ["peso_bruto_kg", "custo_kg"];
   const mudados = (Object.keys(inicial) as Campo[]).filter((k) => f[k].trim() !== inicial[k].trim());
   const campo = (k: Campo, rotulo: string, extra: Record<string, string> = {}) => (
     <label>{rotulo}<input value={f[k]} onChange={(ev) => setF({ ...f, [k]: ev.target.value })} {...extra} /></label>
@@ -314,10 +313,11 @@ function JanelaCompletar({ lote, ent, aoFechar, aoGravar }: { lote: TLote; ent: 
 
   async function ok(ev: FormEvent) {
     ev.preventDefault();
-    const corpo: Record<string, string | number | null> = {};
+    const corpo: Corpo<"CompletarEntrada"> = {};
     for (const k of mudados) {
       const v = f[k].trim();
-      corpo[k] = !v ? null : numericos.includes(k) ? (num(v) ?? null) : v;
+      if (k === "peso_bruto_kg" || k === "custo_kg") corpo[k] = v ? num(v) ?? null : null;
+      else corpo[k] = v || null;
     }
     setErro(""); setOcupado(true);
     try { aoGravar(await api.patch<EntradaLote>(`/lotes/${lote.id}/entrada`, corpo)); }
@@ -376,7 +376,7 @@ function JanelaReserva({ lote, aoFechar, aoGravar }: { lote: TLote; aoFechar: ()
   async function ok(e: FormEvent) {
     e.preventDefault();
     try {
-      await api.post(`/lotes/${lote.id}/destinacoes`, { tipo: f.tipo, descricao: f.descricao.trim(), kg: f.tipo === "RESERVA" ? num(f.kg) ?? null : null, validade: f.validade || null });
+      await api.post(`/lotes/${lote.id}/destinacoes`, { tipo: f.tipo, descricao: f.descricao.trim(), kg: f.tipo === "RESERVA" ? num(f.kg) ?? null : null, validade: f.validade || null } satisfies Corpo<"DestinacaoCorpo">);
       aoGravar(`${f.tipo === "RESERVA" ? "Reserva" : "Restrição"} registrada. Quem usar este lote verá o "estou ciente".`);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível salvar.");
@@ -412,16 +412,24 @@ function JanelaAjuste({ lote, aoFechar, aoGravar }: { lote: TLote; aoFechar: () 
   const [conf, setConf] = useState<Confirmacoes>({});
   const [erro, setErro] = useState("");
   const dif = num(contado) !== undefined ? (num(contado) as number) - lote.saldo_kg : null;
-  const corpo = (c: Confirmacoes) => ({ saldo_contado_kg: num(contado), justificativa: just.trim(), confirmacoes: c });
+  /** null sem o saldo contado (o botão "Conferir ajuste" fica cinza). O ajuste não tem "estou ciente" (só ERRO na
+   *  prévia) e a API não recebe `confirmacoes` (AjusteCorpo): a tela não manda. */
+  const corpo = (): Corpo<"AjusteCorpo"> | null => {
+    const contadoKg = num(contado);
+    return contadoKg === undefined ? null : { saldo_contado_kg: contadoKg, justificativa: just.trim() };
+  };
   async function conferir() {
+    const b = corpo();
+    if (!b) return;
     setErro("");
-    try { setV(await api.post<Validacao<{ frase?: string }>>(`/lotes/${lote.id}/ajuste/validar`, corpo({}))); }
+    try { setV(await api.post<Validacao<{ frase?: string }>>(`/lotes/${lote.id}/ajuste/validar`, b)); }
     catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível conferir."); }
   }
   async function gravar() {
-    if (!v) return;
+    const b = v && corpo();
+    if (!b) return;
     try {
-      await api.post(`/lotes/${lote.id}/ajuste`, corpo(confirmacoesValidas(v.ocorrencias, conf)));
+      await api.post(`/lotes/${lote.id}/ajuste`, b);
       aoGravar(`Saldo ajustado para ${kg(num(contado) as number)} kg.`);
     } catch (e) {
       const x = validacaoDoErro<{ frase?: string }>(e);
@@ -451,7 +459,7 @@ function JanelaEstorno({ mov, aoFechar, aoGravar }: { mov: Movimento; aoFechar: 
   const [erro, setErro] = useState("");
   async function ok() {
     try {
-      await api.post(`/movimentos/${mov.id}/estorno`, { justificativa: just.trim() });
+      await api.post(`/movimentos/${mov.id}/estorno`, { justificativa: just.trim() } satisfies Corpo<"app__api__routes__operacoes__Justificativa">);
       aoGravar(`Movimento estornado: ${mov.tipo_descricao} (${kg(mov.kg)} kg).`);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível estornar.");
@@ -493,7 +501,7 @@ function JanelaOrigem({ lote, aoFechar, aoGravar }: { lote: TLote; aoFechar: () 
   async function ok(e: FormEvent) {
     e.preventDefault();
     try {
-      await api.post(`/lotes/${lote.id}/atribuir-origem`, { conteiner: conteiner.trim().toUpperCase(), lote_pai_id: pai, justificativa: just.trim() });
+      await api.post(`/lotes/${lote.id}/atribuir-origem`, { conteiner: conteiner.trim().toUpperCase(), lote_pai_id: pai, justificativa: just.trim() } satisfies Corpo<"OrigemCorpo">);
       aoGravar(`Origem atribuída: contêiner ${conteiner.trim().toUpperCase()}.`);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível atribuir a origem.");

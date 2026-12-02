@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, ErroApi, type Sessao, type Usuario } from "./cliente";
+import { api, ErroApi, type Corpo, type Sessao, type Usuario } from "./cliente";
 
 interface Ctx {
   usuario: Usuario | null;
@@ -48,7 +48,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   }, [recarregar]);
 
   const entrar = async (login: string, senha: string, lembrar = false) => {
-    const s = await api.post<Sessao>("/auth/login", { login, senha, lembrar });
+    const s = await api.post<Sessao>("/auth/login", { login, senha, lembrar } satisfies Corpo<"LoginEntrada">);
     setUsuario(s.usuario);
     void lerModo(s);
     return s.usuario;

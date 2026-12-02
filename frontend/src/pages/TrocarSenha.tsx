@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/cliente";
+import { api, type Corpo } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import CampoSenha from "../components/CampoSenha";
 
@@ -17,7 +17,7 @@ export default function TrocarSenha() {
     setErro("");
     if (nova !== repetir) return setErro("A confirmação não confere com a nova senha.");
     try {
-      await api.post("/auth/trocar-senha", { senha_atual: atual, nova_senha: nova });
+      await api.post("/auth/trocar-senha", { senha_atual: atual, nova_senha: nova } satisfies Corpo<"TrocaSenhaEntrada">);
       await recarregar();
       nav("/", { replace: true });
     } catch (err) {

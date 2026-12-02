@@ -1,6 +1,14 @@
 # Estado — FRONTEND / UX
 
-Atualizado: 2026-11-19 (layout A "Bancada" aplicado em todas as telas)
+Atualizado: 2026-12-02 (corpo das gravações checado contra o OpenAPI da API)
+
+## 2026-12-02 Corpo das gravações checado no build (não commitado; a coordenação junta e commita)
+
+- **Por quê:** o 422 do corte em Itu (01/12, `conferi_regra_reto: null` contra `bool`) passou porque nada comparava a tela com o modelo Pydantic.
+- **Como:** `scripts/exportar_openapi.py` gera `frontend/src/api/openapi.json` de `app.main` (sem banco nem segredo, saída estável); `npm run tipos-api` (`openapi-typescript` 7.13.0) gera `src/api/esquema.d.ts`; `Corpo<"Schema">` em `api/cliente.ts`. As 62 chamadas com corpo JSON usam `satisfies Corpo<"X">` ou a função que monta o corpo devolve `Corpo<"X">`. Fora: 10 sem corpo, o envio de anexo (arquivo puro) e as 2 de `/sas/{id}/confirmar-teste` (rota fora do OpenAPI, `include_in_schema=False`).
+- **Corrigido na tela:** ajuste de saldo (T18) mandava `confirmacoes`, que a API não recebe (ignorava); `emitente` da NF tipado como "FIO_CERTO"; corpo só é montado com OP/lote/consumo/peças/saldo preenchidos (os botões já ficavam cinza sem eles).
+- **Regra nova:** chamada que grava usa `Corpo<"X">`; API mudou → rodar o script e `npm run tipos-api` e commitar os dois gerados (o CI vai conferir).
+- **Testado:** `tsc -b` + `npm run build` limpos; script 2× com `PYTHONHASHSEED` diferentes, mesmo SHA-256; `ruff` limpo. Sem navegador.
 
 ## 2026-11-19 Layout A "Bancada" (Eduardo escolheu entre 3 protótipos)
 

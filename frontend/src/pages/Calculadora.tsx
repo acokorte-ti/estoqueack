@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { api, kg, type Ocorrencia } from "../api/cliente";
+import { api, kg, type Corpo, type Ocorrencia } from "../api/cliente";
 import Ocorrencias from "../components/Ocorrencias";
 
 type Formato = "RETANGULAR" | "REDONDO" | "ANEL";
@@ -32,6 +32,8 @@ export default function Calculadora() {
     e.preventDefault();
     setErro("");
     setOcorr(null);
+    const comprimento = num(m.comprimento);
+    if (comprimento === undefined) return; // campo obrigatório no formulário (required)
     try {
       const r = await api.post<Resultado>("/calculadora/peso", {
         formato,
@@ -40,9 +42,9 @@ export default function Calculadora() {
         largura: num(m.largura),
         diametro: num(m.diametro),
         diametro_interno: num(m.diametro_interno),
-        comprimento: num(m.comprimento),
+        comprimento,
         quantidade: num(m.quantidade) ?? 1,
-      });
+      } satisfies Corpo<"CalculoPesoEntrada">);
       setRes(r);
     } catch (err) {
       setRes(null);
@@ -52,11 +54,12 @@ export default function Calculadora() {
 
   async function conferir(e: FormEvent) {
     e.preventDefault();
-    if (!res) return;
+    const realKg = num(real);
+    if (!res || realKg === undefined) return; // peso de balança é obrigatório no formulário (required)
     const r = await api.post<{ ocorrencias: Ocorrencia[] }>("/calculadora/validar-peso-real", {
       previsto_kg: res.peso_total_kg,
-      real_kg: num(real),
-    });
+      real_kg: realKg,
+    } satisfies Corpo<"ValidarPesoEntrada">);
     setOcorr(r.ocorrencias);
   }
 

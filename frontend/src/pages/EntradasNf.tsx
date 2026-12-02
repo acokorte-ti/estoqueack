@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, data, kg, num, qs, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, kg, num, qs, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import { enviarPendentes, type AnexoPendente } from "../api/anexos";
 import { AnexosPendentes } from "../components/Anexos";
@@ -146,7 +146,7 @@ function NovaEntrada({ aoSair }: { aoSair: (gravada: Entrada | null, falhas: str
     mudarCab({ fornecedor: nome, ...(f?.cnpj && !cab.cnpj.trim() ? { cnpj: f.cnpj } : {}) });
   };
   const mudar = (i: number, p: Partial<Linha>) => { setLinhas(linhas.map((l, k) => (k === i ? { ...l, ...p } : l))); setV(null); };
-  const corpo = (c: Confirmacoes) => ({
+  const corpo = (c: Confirmacoes): Corpo<"EntradaCorpo"> => ({
     numero: cab.numero.trim(), serie: texto(cab.serie), data_emissao: cab.data_emissao, data: cab.data, fornecedor: cab.fornecedor.trim(),
     cnpj: texto(cab.cnpj), chave_nfe: texto(cab.chave_nfe), conteiner: cab.conteiner.trim().toUpperCase(), packing_list: texto(cab.packing_list),
     di_duimp: texto(cab.di_duimp), observacao: texto(cab.observacao),

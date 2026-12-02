@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api } from "../api/cliente";
+import { api, type Corpo } from "../api/cliente";
 import CampoSenha from "../components/CampoSenha";
 
 type Estado = { fase: "verificando" } | { fase: "invalido"; mensagem: string } | { fase: "pronto"; login: string } | { fase: "feito" };
@@ -23,7 +23,7 @@ export default function RedefinirSenha() {
       return;
     }
     api
-      .post<{ valido: boolean; login?: string; mensagem?: string }>("/auth/recuperar/verificar", { token })
+      .post<{ valido: boolean; login?: string; mensagem?: string }>("/auth/recuperar/verificar", { token } satisfies Corpo<"TokenEntrada">)
       .then((r) =>
         setEstado(r.valido ? { fase: "pronto", login: r.login ?? "" } : { fase: "invalido", mensagem: r.mensagem ?? "Link inválido ou expirado." }),
       )
@@ -36,7 +36,7 @@ export default function RedefinirSenha() {
     if (nova !== repetir) return setErro("A repetição não confere com a nova senha.");
     setEnviando(true);
     try {
-      await api.post("/auth/recuperar/redefinir", { token, nova_senha: nova });
+      await api.post("/auth/recuperar/redefinir", { token, nova_senha: nova } satisfies Corpo<"RedefinirSenhaEntrada">);
       setEstado({ fase: "feito" });
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível salvar a nova senha.");

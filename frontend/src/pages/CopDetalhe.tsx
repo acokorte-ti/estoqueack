@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, data, kg, num, reais, rsKg, validacaoDoErro, type Ocorrencia, type Validacao } from "../api/cliente";
+import { api, data, kg, num, reais, rsKg, validacaoDoErro, type Corpo, type Ocorrencia, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
-import { EMITENTES_LANCAMENTO, faltasNf, nfTexto, nomeEmitente, SA_ITEM, SITUACAO_COP, temPrecificador, type Cop, type CopItem, type CortePronto } from "../api/cop";
+import { EMITENTES_LANCAMENTO, faltasNf, nfTexto, nomeEmitente, SA_ITEM, SITUACAO_COP, temPrecificador, type Cop, type CopItem, type CortePronto, type EmitenteLancamento } from "../api/cop";
 import { MODO_NOME } from "../api/solicitacao";
 import Janela, { fecharJanela } from "../components/Janela";
 import PainelValidacao, { confirmacoesValidas, JUSTIFICATIVA_MIN, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
@@ -194,7 +194,7 @@ function JanelaAdicionar({ cop, aoFechar, aoGravar }: { cop: Cop; aoFechar: () =
   }, []);
   async function ok() {
     try {
-      await api.post(`/cops/${cop.id}/itens`, { liberacao_ids: sel });
+      await api.post(`/cops/${cop.id}/itens`, { liberacao_ids: sel } satisfies Corpo<"Itens">);
       aoGravar(sel.length);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível incluir os cortes.");
@@ -246,8 +246,8 @@ function JanelaEditarItem({ cop, item, aoFechar, aoGravar }: { cop: Cop; item: C
   const mudar = (f: (x: string) => void) => (x: string) => { f(x); setV(null); setErro(""); };
 
   /** Só os campos que mudaram (campo ausente = não muda; contrato §4). */
-  function corpo(c: Confirmacoes) {
-    const b: Record<string, unknown> = { confirmacoes: c };
+  function corpo(c: Confirmacoes): Corpo<"EdicaoItem"> {
+    const b: Corpo<"EdicaoItem"> = { confirmacoes: c };
     const nOp = Number(op.trim()), nPecas = Number(pecas.trim()), nPeso = num(peso);
     if (op.trim() && nOp !== item.op) b.op = nOp;
     if (pecas.trim() && nPecas !== item.pecas) b.pecas = nPecas;
@@ -327,12 +327,12 @@ function JanelaFechar({ cop, aoFechar, aoGravar }: { cop: Cop; aoFechar: () => v
 }
 
 function JanelaNf({ cop, itemIds, aoFechar, aoGravar }: { cop: Cop; itemIds: number[]; aoFechar: () => void; aoGravar: (n: string) => void }) {
-  const [f, setF] = useState({ numero: "", emitente: "FIO_CERTO", data: "" });
+  const [f, setF] = useState<{ numero: string; emitente: EmitenteLancamento; data: string }>({ numero: "", emitente: "FIO_CERTO", data: "" });
   const [erro, setErro] = useState("");
   async function ok(e: FormEvent) {
     e.preventDefault();
     try {
-      await api.post(`/cops/${cop.id}/nf`, { numero: f.numero.trim(), emitente: f.emitente, data: f.data || null, item_ids: itemIds.length ? itemIds : null });
+      await api.post(`/cops/${cop.id}/nf`, { numero: f.numero.trim(), emitente: f.emitente, data: f.data || null, item_ids: itemIds.length ? itemIds : null } satisfies Corpo<"NfCorpo">);
       aoGravar(f.numero.trim());
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível informar a NF.");
@@ -372,7 +372,7 @@ function JanelaReabrir({ cop, aoFechar, aoGravar }: { cop: Cop; aoFechar: () => 
   const [erro, setErro] = useState("");
   async function ok() {
     try {
-      await api.post(`/cops/${cop.id}/reabrir`, { justificativa: j.trim() });
+      await api.post(`/cops/${cop.id}/reabrir`, { justificativa: j.trim() } satisfies Corpo<"app__api__routes__cops__Justificativa">);
       aoGravar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível reabrir.");
@@ -400,7 +400,7 @@ function JanelaExcluir({ cop, aoFechar, aoGravar }: { cop: Cop; aoFechar: () => 
   async function ok() {
     setGravando(true);
     try {
-      await api.post(`/cops/${cop.id}/excluir`, motivo.trim() ? { motivo: motivo.trim() } : {});
+      await api.post(`/cops/${cop.id}/excluir`, (motivo.trim() ? { motivo: motivo.trim() } : {}) satisfies Corpo<"Motivo">);
       aoGravar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível excluir.");

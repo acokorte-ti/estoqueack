@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, data, ESTOQUE_NOME, kg, pct, qs, validacaoDoErro, type Ocorrencia, type Validacao } from "../api/cliente";
+import { api, data, ESTOQUE_NOME, kg, pct, qs, validacaoDoErro, type Corpo, type Ocorrencia, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import { MODO_NOME, material, numerosCop, textoMisto, type SolicDetalhe } from "../api/solicitacao";
 import { EtiquetaAtraso, EtiquetaSituacao } from "../components/Etiquetas";
@@ -140,10 +140,10 @@ export default function SolicitacaoDetalhe() {
 
       {acao === "cancelar" && <JanelaTexto titulo={s.situacao === "RASCUNHO" ? "Excluir rascunho" : "Cancelar solicitação"} rotulo="Motivo" minimo={3}
         botao={s.situacao === "RASCUNHO" ? "Excluir rascunho" : "Cancelar solicitação"} perigo aviso="A reserva no lote é liberada."
-        enviar={(t) => api.post(`/solicitacoes/${s.id}/cancelar`, { motivo: t })} aoFechar={() => setAcao(null)} aoGravar={() => feito()} />}
+        enviar={(t) => api.post(`/solicitacoes/${s.id}/cancelar`, { motivo: t } satisfies Corpo<"Motivo">)} aoFechar={() => setAcao(null)} aoGravar={() => feito()} />}
       {acao === "encerrar" && <JanelaTexto titulo="Encerrar com saldo pendente" rotulo="Justificativa" minimo={JUSTIFICATIVA_MIN} botao="Encerrar com saldo pendente"
         aviso={`Foram cortadas ${s.pecas_cortadas} de ${s.quantidade} peças. O que foi cortado segue para o COP e a reserva do restante é liberada.`}
-        enviar={(t) => api.post(`/solicitacoes/${s.id}/encerrar`, { justificativa: t })} aoFechar={() => setAcao(null)} aoGravar={() => feito()} />}
+        enviar={(t) => api.post(`/solicitacoes/${s.id}/encerrar`, { justificativa: t } satisfies Corpo<"app__api__routes__solicitacoes__Justificativa">)} aoFechar={() => setAcao(null)} aoGravar={() => feito()} />}
       {acao === "trocar-op" && <JanelaTrocarOp s={s} aoFechar={() => setAcao(null)} aoGravar={(avisos) => feito(avisos)} />}
       {acao === "enviar" && <JanelaEnviar s={s} aoFechar={() => setAcao(null)} aoGravar={() => feito()} />}
       {acao === "trocar-lote" && <JanelaTrocarLote s={s} aoFechar={() => setAcao(null)} aoGravar={() => feito()} />}
@@ -198,7 +198,7 @@ function JanelaTrocarOp({ s, aoFechar, aoGravar }: { s: SolicDetalhe; aoFechar: 
     e.preventDefault();
     setErro("");
     try {
-      const r = await api.post<{ avisos?: string[] }>(`/solicitacoes/${s.id}/trocar-op`, { op: Number(op), justificativa: j.trim() });
+      const r = await api.post<{ avisos?: string[] }>(`/solicitacoes/${s.id}/trocar-op`, { op: Number(op), justificativa: j.trim() } satisfies Corpo<"TrocaOp">);
       aoGravar(r?.avisos ?? []);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível trocar a OP.");
@@ -230,7 +230,7 @@ function JanelaEnviar({ s, aoFechar, aoGravar }: { s: SolicDetalhe; aoFechar: ()
     setErro("");
     setOcupado(true);
     try {
-      await api.post(`/solicitacoes/${s.id}/enviar`, { confirmacoes: oc ? confirmacoesValidas(oc, conf) : {} });
+      await api.post(`/solicitacoes/${s.id}/enviar`, { confirmacoes: oc ? confirmacoesValidas(oc, conf) : {} } satisfies Corpo<"Confirmacoes">);
       aoGravar();
     } catch (err) {
       const v = validacaoDoErro(err);
@@ -278,7 +278,7 @@ function JanelaTrocarLote({ s, aoFechar, aoGravar }: { s: SolicDetalhe; aoFechar
     setConf({});
     setErro("");
     try {
-      setV(await api.post<Validacao>(`/solicitacoes/${s.id}/trocar-lote/validar`, { lote_id: id, confirmacoes: {} }));
+      setV(await api.post<Validacao>(`/solicitacoes/${s.id}/trocar-lote/validar`, { lote_id: id, confirmacoes: {} } satisfies Corpo<"TrocaLote">));
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível validar o lote.");
     }
@@ -287,7 +287,7 @@ function JanelaTrocarLote({ s, aoFechar, aoGravar }: { s: SolicDetalhe; aoFechar
   async function gravar() {
     if (!lote || !v) return;
     try {
-      await api.post(`/solicitacoes/${s.id}/trocar-lote`, { lote_id: lote, confirmacoes: confirmacoesValidas(v.ocorrencias, conf) });
+      await api.post(`/solicitacoes/${s.id}/trocar-lote`, { lote_id: lote, confirmacoes: confirmacoesValidas(v.ocorrencias, conf) } satisfies Corpo<"TrocaLote">);
       aoGravar();
     } catch (err) {
       const x = validacaoDoErro(err);

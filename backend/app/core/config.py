@@ -60,6 +60,11 @@ class Config(BaseSettings):
     # Ferramenta de teste "Confirmar SA (teste)" (contrato §7.1). Desligada por padrão; nunca liga com APP_ENV=prod.
     modo_teste: bool = False
 
+    # Mega falso com dados fictícios, só para o ponta a ponta pelas telas (deploy/e2e/telas). Liga só com
+    # MEGA_FALSO=true **e** APP_ENV=e2e; em qualquer outro ambiente (prod, homolog, dev, test) a API não sobe
+    # (conferir_mega_falso, chamado em get_config e de novo na fábrica do gateway).
+    mega_falso: bool = False
+
     @property
     def producao(self) -> bool:
         return self.app_env in ("prod", "homolog")
@@ -69,9 +74,23 @@ class Config(BaseSettings):
         return self.modo_teste and self.app_env != "prod"
 
 
+AMBIENTES_MEGA_FALSO = ("e2e",)
+
+
+def conferir_mega_falso(cfg: Config) -> None:
+    """Recusa o Mega falso fora do ambiente do ponta a ponta pelas telas (nunca em homologação/produção)."""
+    if not cfg.mega_falso:
+        return
+    if cfg.producao or cfg.app_env not in AMBIENTES_MEGA_FALSO:
+        raise RuntimeError(f"MEGA_FALSO recusado: só vale com APP_ENV=e2e (este ambiente é APP_ENV={cfg.app_env}).")
+    if cfg.mega_habilitado:
+        raise RuntimeError("MEGA_FALSO recusado: MEGA_HABILITADO também está ligado (escolha um só).")
+
+
 @lru_cache
 def get_config() -> Config:
     cfg = Config()
     if cfg.producao and cfg.app_secret_key in ("", "dev-inseguro", "troque-esta-chave"):
         raise RuntimeError("APP_SECRET_KEY precisa ser definida em homologação/produção.")
+    conferir_mega_falso(cfg)
     return cfg

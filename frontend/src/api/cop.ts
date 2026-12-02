@@ -44,7 +44,9 @@ export const EMITENTES = [
 ] as const;
 export const nomeEmitente = (v: string) => EMITENTES.find((e) => e.valor === v)?.nome ?? v;
 /** Opções ao lançar NF de transferência: só Fio Certo (Eduardo, 2026-11-17). O histórico mostra o emitente como veio. */
-export const EMITENTES_LANCAMENTO = EMITENTES.filter((e) => e.valor === "FIO_CERTO");
+export const EMITENTES_LANCAMENTO = EMITENTES.filter((e): e is (typeof EMITENTES)[0] => e.valor === "FIO_CERTO");
+/** Emitente que a API aceita ao lançar NF (NfCorpo / NfB2: hoje só "FIO_CERTO"). */
+export type EmitenteLancamento = (typeof EMITENTES_LANCAMENTO)[number]["valor"];
 /** "556 (FIO_CERTO)" → "556 · Fio Certo" */
 export const nfTexto = (s: string) => s.replace(/\((\w+)\)/, (_, e: string) => `· ${nomeEmitente(e)}`);
 

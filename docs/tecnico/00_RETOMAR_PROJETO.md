@@ -67,7 +67,7 @@ deploy/backup/restaurar.sh <arquivo>                  # RESTAURA de verdade (sub
 curl -s http://127.0.0.1:8090/api/saude               # saúde da API
 ```
 
-**Publicar uma versão nova:** basta fazer `push` na `main`. O CI roda (segredos, backend, frontend e build ARM64, em cerca de 3 min). Se ficar verde, o servidor publica sozinho em até 5 min, com backup prévio e rollback automático se o teste falhar. Para publicar só o frontend na mão: `ssh system-lab 'bash -s' < scripts/deploy_web.sh`.
+**Publicar uma versão nova:** basta fazer `push` na `main`. O CI roda (segredos; backend com OpenAPI em dia; frontend com tipos da API em dia; `telas`, o ponta a ponta pelo navegador; e build ARM64). Se ficar verde, o servidor publica sozinho em até 5 min, com backup prévio e rollback automático se o teste falhar. Para publicar só o frontend na mão: `ssh system-lab 'bash -s' < scripts/deploy_web.sh`.
 
 **Modo de teste (só homologação, 2026-11-17):** `MODO_TESTE=true` no `.env` do system-lab liga a ferramenta "Confirmar SA (teste)" (contrato §7.1; `/api/saude` mostra `"modo_teste": true`). Com `APP_ENV=prod` ela fica desligada mesmo com a chave. **No dia da implantação:** `sed -i 's/^MODO_TESTE=.*/MODO_TESTE=false/' .env` junto com o `APP_ENV=prod` (`docs/tecnico/06_implantacao.md` §2.3) e recriar a API. Mudou o `.env`: `docker compose up -d --no-deps --force-recreate api` e `docker compose restart web`.
 
@@ -92,6 +92,7 @@ curl -s http://127.0.0.1:8090/api/saude               # saúde da API
 | `sleep` longo dentro da sessão SSH do Desktop Commander faz a saída chegar muito atrasada e a sessão parecer travada | Esperar fora (no sandbox ou no PowerShell) e mandar só comandos curtos na sessão |
 | Consultas ao Mega para diagnóstico | `~/estoqueack-mapeamento/q.sh sql/<arquivo>.sql [max]` no system-lab (container de mapeamento, só leitura; `W=<largura>` para colunas longas). Depois do REVOKE (02_grants_restritos.sql) o dicionário deixa de ser visível |
 | **`git add -A` publicou uma senha** (§8) | Fazer commit só de arquivos explícitos e conferir `git status` antes. O CI tem gitleaks |
+| A tela mandava `conferi_regra_reto: null` e a API exigia `bool`: todo corte em Itu sem sobra fora da bitola dava 422 por duas semanas (01/12), com os testes da API verdes | Tipos da tela gerados do OpenAPI (`Corpo<"X">`) e testes pelas telas no CI (2026-12-02, §7.8) |
 
 ## 7. Pendências técnicas (ver também `ESTADO_TECNICO.md`)
 
@@ -151,6 +152,16 @@ curl -s http://127.0.0.1:8090/api/saude               # saúde da API
 - **Script remoto numa conexão:** `ssh system-lab 'cat > /tmp/x.sh && bash /tmp/x.sh < /dev/null; rm -f /tmp/x.sh'` < script. Com `ssh … 'bash -s' < script`, o primeiro `docker compose exec -T` **come o resto do script** (stdin) e a sessão termina calada.
 - `deploy/implantacao/conferir.sh` e `movimentos_desde.sh` corrigidos (antes falhavam com "POSTGRES_USER: unbound variable"); o ponta a ponta confere o R058 e o consumo misto com OP real que já tem histórico.
 - Commit de arquivo que outra frente também está editando: montar a versão do índice a partir do último commit (`git hash-object -w` + `git update-index --cacheinfo`), nunca `git add` do arquivo inteiro (em 17/11 isso publicou trabalho não terminado do TÉCNICO e deixou o CI vermelho por um commit).
+
+## 7.8 Situação em 2026-12-02 (COORDENAÇÃO, R13–R15)
+
+- **No ar desde 19/11:** acesso do RJ por certificado de cliente além dos IPs (`deploy/nginx-host/`, `acesso_certificado.sh`; o IP de Barra Mansa é dinâmico); aviso de versão nova no navegador; perfil Financeiro (migração **0014**, a próxima é 0015); T27 Corrigir estoque e T28 Histórico de cortes do RJ (só Admin); COP com Excluir e Editar item; carga com DESCRIÇÃO #N/A do Estoque Geral trocada pela do Mega. Spec v3.26.
+- **Carga atual:** reset de 01/12 com as planilhas de 30/11 (números em `docs/coordenacao/00_RETOMAR_COORDENACAO.md` §2).
+- **Proteções novas no CI (R15):**
+  - `backend`: `python ../scripts/exportar_openapi.py --conferir` (o `frontend/src/api/openapi.json` versionado tem de bater com a API).
+  - `frontend`: `npm run tipos-api` + `git diff --exit-code src/api/esquema.d.ts`; toda gravação da tela é tipada com `Corpo<"X">` (`src/api/cliente.ts`), então corpo incompatível não compila.
+  - `telas`: Playwright (`deploy/e2e/telas/`, Chrome do runner, sem baixar navegador) sobe a API com SQLite descartável (`backend/app/jobs/semear_e2e.py`, dados fictícios: OPs 9001xx–9003xx, contêineres TST…) e o Mega falso (`MEGA_FALSO=true`, recusado fora de `APP_ENV=e2e`: `config.conferir_mega_falso`, `fabrica.mega_falso`, `tests/test_mega_falso_e2e.py`), builda o frontend e percorre 12 caminhos com os perfis pela tela de login. Qualquer 422, 5xx, erro de JavaScript ou "Confira o campo…" reprova. O job `docker` (e portanto o deploy) depende dele.
+  - Local: `cd deploy/e2e/telas; npm ci --ignore-scripts` (1ª vez) e `npx playwright test` (≈ 30 s).
 
 ## 8. Registro de incidentes
 

@@ -6,6 +6,8 @@ Atualizado: 2026-11-17 pelo chat BANCO E TESTES (recarga de 17/11, R061, ver §5
 
 ## Situação em uma frase
 
+**2026-12-02:** ponta a ponta **pelas telas** em `deploy/e2e/telas/` (Playwright 1.65.1 + Chrome instalado): caminho do RJ a–g (NF → pedido → corte RJ → COP → SA → NF/envio → recebimento) e corte em Itu h1–h3 (RJ em Itu e Estoque Mega sem sobra fora da bitola, e sobra fora com "Conferi a regra do RETO"), 12 testes verdes 2× seguidas (~35 s). Ambiente descartável: SQLite + `app/jobs/semear_e2e.py` + Mega falso (`MEGA_FALSO`, recusado fora de `APP_ENV=e2e`). Falta a coordenação pôr o job `telas` no CI.
+
 **Recarga de 17/11 conferida (números batem) e ponta a ponta dos 5 caminhos OK sobre ela (2026-11-17 09h55, §5e); 0009 aprovada (R061).** Go/no-go nº 1: números OK, falta o ok do Fabiano; nº 2: **atendido**; nº 3 atendido. Próximo: revisar a **0010** (R066, regra do RETO) e repetir o ponta a ponta antes do aceite.
 
 ## Resumo para cada chat

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, data } from "../api/cliente";
+import { api, data, type Corpo } from "../api/cliente";
 
 interface Parametro { chave: string; valor: string; tipo: string; descricao: string; atualizado_em: string | null }
 
@@ -21,7 +21,7 @@ export default function Parametros() {
   async function salvar(p: Parametro) {
     setErro(""); setMsg("");
     try {
-      await api.patch(`/parametros/${p.chave}`, { valor: edit[p.chave].trim().replace(",", p.tipo === "NUMERO" ? "." : ",") });
+      await api.patch(`/parametros/${p.chave}`, { valor: edit[p.chave].trim().replace(",", p.tipo === "NUMERO" ? "." : ",") } satisfies Corpo<"ValorParametro">);
       const { [p.chave]: _, ...resto } = edit; void _;
       setEdit(resto);
       setMsg(`${p.descricao}: salvo.`);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, data, kg, num, qs, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, kg, num, qs, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import { nfTexto, SA_ITEM, SITUACAO_COP, type Cop, type CopItem } from "../api/cop";
 import { MODO_NOME } from "../api/solicitacao";
@@ -74,7 +74,7 @@ export function ReceberCop() {
 
   const itens = c.itens ?? [];
   const transito = itens.filter((i) => i.situacao === "EM_TRANSITO");
-  const corpo = (cf: Confirmacoes) => ({
+  const corpo = (cf: Confirmacoes): Corpo<"Recebimento"> => ({
     itens: transito.filter((i) => linhas[i.id]?.marcado).map((i) => ({ cop_item_id: i.id, peso_conferido_kg: num(linhas[i.id].peso) ?? null })),
     confirmacoes: cf,
   });
@@ -201,19 +201,20 @@ function TextoSa({ sa }: { sa: CopItem["sa"] }) {
   );
 }
 
-const TIPOS = [
+type TipoDivergencia = Corpo<"Divergencia">["tipo"];
+const TIPOS: { valor: TipoDivergencia; nome: string }[] = [
   { valor: "FALTANDO", nome: "Faltando" },
   { valor: "DANIFICADO", nome: "Danificado" },
   { valor: "PESO_DIFERENTE", nome: "Peso diferente" },
 ];
 
 function JanelaDivergencia({ cop, item, aoFechar, aoGravar }: { cop: Cop; item: CopItem; aoFechar: () => void; aoGravar: () => void }) {
-  const [f, setF] = useState({ tipo: "FALTANDO", pecas: "", kg: "", observacao: "" });
+  const [f, setF] = useState<{ tipo: TipoDivergencia; pecas: string; kg: string; observacao: string }>({ tipo: "FALTANDO", pecas: "", kg: "", observacao: "" });
   const [erro, setErro] = useState("");
   async function ok(e: FormEvent) {
     e.preventDefault();
     try {
-      await api.post(`/cops/${cop.id}/divergencias`, { cop_item_id: item.id, tipo: f.tipo, pecas: num(f.pecas) ?? null, kg: num(f.kg) ?? null, observacao: f.observacao.trim() });
+      await api.post(`/cops/${cop.id}/divergencias`, { cop_item_id: item.id, tipo: f.tipo, pecas: num(f.pecas) ?? null, kg: num(f.kg) ?? null, observacao: f.observacao.trim() } satisfies Corpo<"Divergencia">);
       aoGravar();
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível registrar.");

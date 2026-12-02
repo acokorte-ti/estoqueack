@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, data, kg, num, qs, reais, rsKg, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, kg, num, qs, reais, rsKg, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import Janela, { fecharJanela } from "../components/Janela";
 import Icone from "../components/Icone";
 import PainelValidacao, { confirmacoesValidas, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
-import { EMITENTES_LANCAMENTO, nomeEmitente } from "../api/cop";
+import { EMITENTES_LANCAMENTO, nomeEmitente, type EmitenteLancamento } from "../api/cop";
 
 /* ------------------------------------------------------------------ tipos */
 
@@ -104,12 +104,12 @@ function CampoCodigo({ sa, pode, aoGravar, aoConferir }: {
     if (!Number.isInteger(n) || n <= 0) return setErro("Digite o código do SA (só números).");
     setOcupado(true);
     try {
-      const v = await api.post<Validacao>(`/sas/${sa.id}/codigo/validar`, { sa_codigo: n, confirmacoes: {} });
+      const v = await api.post<Validacao>(`/sas/${sa.id}/codigo/validar`, { sa_codigo: n, confirmacoes: {} } satisfies Corpo<"CodigoSa">);
       if (v.ocorrencias.length) {
         aoConferir(n, v);   // estou ciente / justificativa na janela
         return;
       }
-      const r = await api.post<Sa>(`/sas/${sa.id}/codigo`, { sa_codigo: n, confirmacoes: {} });
+      const r = await api.post<Sa>(`/sas/${sa.id}/codigo`, { sa_codigo: n, confirmacoes: {} } satisfies Corpo<"CodigoSa">);
       aoGravar(mensagemCodigo(r, n, sa.op));
     } catch (err) {
       const v = validacaoDoErro<Record<string, unknown>>(err);
@@ -166,10 +166,10 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
   async function gravar(e: FormEvent) {
     e.preventDefault();
     setErro("");
-    if (!valido) return setErro("Digite o R$/kg do precificador, maior que zero (ex.: 42,50).");
+    if (!valido || n === undefined) return setErro("Digite o R$/kg do precificador, maior que zero (ex.: 42,50).");
     setOcupado(true);
     try {
-      const r = await api.patch<Sa>(`/sas/${sa.id}`, { rs_kg: n });
+      const r = await api.patch<Sa>(`/sas/${sa.id}`, { rs_kg: n } satisfies Corpo<"EdicaoSa">);
       aoGravar(r.situacao === "CONFIRMADO" && sa.situacao !== "CONFIRMADO"
         ? `Precificador gravado. SA ${r.sa_codigo ?? ""} da OP ${sa.op} fechado.`
         : `R$/kg do precificador gravado na OP ${sa.op}.`);
@@ -279,7 +279,7 @@ export default function Sas() {
 
   const preparar = () =>
     acao(async () => {
-      const r = await api.post<Sa[]>("/sas/preparar", { ids: sel });
+      const r = await api.post<Sa[]>("/sas/preparar", { ids: sel } satisfies Corpo<"Ids">);
       setSel([]);
       return `${r.length} pedido(s) marcado(s) como preparado(s): aguardando cadastro do SA no Mega pela Amanda.`;
     });
@@ -288,7 +288,7 @@ export default function Sas() {
   const verificar = (ids: number[]) =>
     acao(async () => {
       const r = await api.post<{ verificados: number; confirmados: number; falta_precificador?: number; erro?: string | null }>(
-        "/sas/verificar", ids.length ? { ids } : {});
+        "/sas/verificar", (ids.length ? { ids } : {}) satisfies Corpo<"Verificar">);
       if (r.erro) throw new Error(`Mega: ${r.erro}`);
       const falta = r.falta_precificador ? `, ${r.falta_precificador} esperando o precificador` : "";
       return `${r.verificados} SA(s) verificado(s) no Mega, ${r.confirmados} fechado(s)${falta}.`;
@@ -534,7 +534,7 @@ function JanelaCodigo({ sa, codigoInicial, validacaoInicial, aoFechar, aoGravar 
     if (!Number.isInteger(n) || n <= 0) return setErro("Digite o código do SA (só números).");
     setOcupado(true);
     try {
-      setValidacao(await api.post<Validacao>(`/sas/${sa.id}/codigo/validar`, { sa_codigo: n, confirmacoes: {} }));
+      setValidacao(await api.post<Validacao>(`/sas/${sa.id}/codigo/validar`, { sa_codigo: n, confirmacoes: {} } satisfies Corpo<"CodigoSa">));
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível conferir o código.");
     } finally {
@@ -548,7 +548,7 @@ function JanelaCodigo({ sa, codigoInicial, validacaoInicial, aoFechar, aoGravar 
     setOcupado(true);
     try {
       const n = Number(codigo);
-      const r = await api.post<Sa>(`/sas/${sa.id}/codigo`, { sa_codigo: n, confirmacoes: confirmacoesValidas(validacao.ocorrencias, conf) });
+      const r = await api.post<Sa>(`/sas/${sa.id}/codigo`, { sa_codigo: n, confirmacoes: confirmacoesValidas(validacao.ocorrencias, conf) } satisfies Corpo<"CodigoSa">);
       aoGravar(mensagemCodigo(r, n, sa.op));
     } catch (err) {
       const v = validacaoDoErro<Record<string, unknown>>(err);
@@ -642,7 +642,7 @@ function JanelaDados({ sa, aoFechar, aoGravar }: { sa: Sa; aoFechar: () => void;
     setErro("");
     try {
       await api.patch(`/sas/${sa.id}`, { sa_descricao: f.sa_descricao || null, ncm: f.ncm || null, icms: f.icms || null,
-        ipi: f.ipi || null, pedido: f.pedido || null });
+        ipi: f.ipi || null, pedido: f.pedido || null } satisfies Corpo<"EdicaoSa">);
       aoGravar();
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível salvar.");
@@ -671,14 +671,14 @@ function JanelaDados({ sa, aoFechar, aoGravar }: { sa: Sa; aoFechar: () => void;
 }
 
 function JanelaNf({ ids, aoFechar, aoGravar }: { ids: number[]; aoFechar: () => void; aoGravar: (numero: string) => void }) {
-  const [f, setF] = useState({ numero: "", emitente: "FIO_CERTO", data: "" });
+  const [f, setF] = useState<{ numero: string; emitente: EmitenteLancamento; data: string }>({ numero: "", emitente: "FIO_CERTO", data: "" });
   const [erro, setErro] = useState("");
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
     setErro("");
     try {
-      await api.post("/sas/nf", { ids, numero: f.numero.trim(), emitente: f.emitente, data: f.data || null });
+      await api.post("/sas/nf", { ids, numero: f.numero.trim(), emitente: f.emitente, data: f.data || null } satisfies Corpo<"NfB2">);
       aoGravar(f.numero.trim());
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível informar a NF.");

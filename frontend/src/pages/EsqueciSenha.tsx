@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { api } from "../api/cliente";
+import { api, type Corpo } from "../api/cliente";
 
 export default function EsqueciSenha() {
   const local = useLocation();
@@ -14,7 +14,7 @@ export default function EsqueciSenha() {
     setErro("");
     setEnviando(true);
     try {
-      const r = await api.post<{ mensagem: string }>("/auth/recuperar", { identificador: identificador.trim() });
+      const r = await api.post<{ mensagem: string }>("/auth/recuperar", { identificador: identificador.trim() } satisfies Corpo<"RecuperarEntrada">);
       setMensagem(r.mensagem);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível enviar o pedido.");

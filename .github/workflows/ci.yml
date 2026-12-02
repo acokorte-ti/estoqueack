@@ -39,6 +39,8 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .
+      - name: OpenAPI versionado em dia (frontend/src/api/openapi.json)
+        run: python ../scripts/exportar_openapi.py --conferir
       - name: Migrações no PostgreSQL (sobe e desce)
         env:
           DATABASE_URL: postgresql+psycopg://estoqueack:ci@localhost:5432/estoqueack
@@ -64,12 +66,56 @@ jobs:
         with:
           node-version: "22"
       - run: npm install
+      - name: Tipos da API em dia (src/api/esquema.d.ts gerado do openapi.json)
+        run: |
+          npm run tipos-api
+          git diff --exit-code -- src/api/esquema.d.ts
       - run: npm run build
+
+  telas:
+    # Ponta a ponta pelas telas (Playwright + Chrome do runner): API com SQLite descartável e Mega falso
+    # (MEGA_FALSO, só com APP_ENV=e2e) + frontend buildado. Tela quebrada (422, "Confira o campo…") deixa o CI vermelho.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            deploy/e2e/telas/package-lock.json
+      - name: Dependências da API
+        run: pip install -r backend/requirements.txt
+      - name: Dependências do frontend
+        working-directory: frontend
+        run: npm install --ignore-scripts
+      - name: Playwright (usa o Chrome já instalado no runner, não baixa navegador)
+        working-directory: deploy/e2e/telas
+        run: npm ci --ignore-scripts
+      - name: Testes pelas telas
+        working-directory: deploy/e2e/telas
+        run: npx playwright test
+      - name: Relatório HTML e traces (só em falha)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telas-relatorio
+          path: |
+            deploy/e2e/telas/relatorio/
+            deploy/e2e/telas/resultados/
+          retention-days: 14
 
   docker:
     # Build nativo em ARM64 (mesma arquitetura do system-lab), sem emulação QEMU
     runs-on: ubuntu-24.04-arm
-    needs: [segredos, backend, frontend]
+    needs: [segredos, backend, frontend, telas]
     steps:
       - uses: actions/checkout@v4
       - name: Build ARM64 (system-lab / OCI Ampere)

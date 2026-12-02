@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from "react";
-import { api, data } from "../api/cliente";
+import { api, data, type Corpo } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import {
   aceitos, conferirArquivo, enviarAnexo, tamanhoTexto, TIPO_ANEXO, TIPOS_ANEXO, urlArquivo, useLimiteAnexo,
@@ -132,7 +132,7 @@ function JanelaApagar({ anexo, aoFechar, aoGravar }: { anexo: Anexo; aoFechar: (
   const [ocupado, setOcupado] = useState(false);
   async function ok() {
     setErro(""); setOcupado(true);
-    try { await api.post(`/anexos/${anexo.id}/apagar`, { justificativa: just.trim() }); aoGravar(); }
+    try { await api.post(`/anexos/${anexo.id}/apagar`, { justificativa: just.trim() } satisfies Corpo<"app__api__routes__anexos__Justificativa">); aoGravar(); }
     catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível apagar."); }
     finally { setOcupado(false); }
   }

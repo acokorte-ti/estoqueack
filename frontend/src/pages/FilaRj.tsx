@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, data, kg } from "../api/cliente";
+import { api, data, kg, type Corpo } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import { MODO_NOME, material, type SolicItem } from "../api/solicitacao";
 import { EtiquetaAtraso, EtiquetaSituacao } from "../components/Etiquetas";
@@ -237,7 +237,7 @@ function JanelaInsuficiente({ s, aoFechar, aoGravar }: { s: SolicItem; aoFechar:
   const [erro, setErro] = useState("");
   async function ok() {
     try {
-      await api.post(`/solicitacoes/${s.id}/material-insuficiente`, { observacao: t.trim() });
+      await api.post(`/solicitacoes/${s.id}/material-insuficiente`, { observacao: t.trim() } satisfies Corpo<"Observacao">);
       aoGravar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível registrar.");

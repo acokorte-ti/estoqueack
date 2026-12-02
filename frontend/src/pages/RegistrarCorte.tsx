@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, data, kg, num, qs, validacaoDoErro, type Validacao } from "../api/cliente";
+import { api, data, kg, num, qs, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { MODO_NOME, material, type SolicDetalhe } from "../api/solicitacao";
 import PainelValidacao, { confirmacoesValidas, podeGravar, type Confirmacoes } from "../components/PainelValidacao";
 
@@ -48,7 +48,7 @@ export default function RegistrarCorte() {
   }, [s, opcoes]);
 
   const mudar = (i: number, p: Partial<Linha>) => { setLinhas(linhas.map((l, k) => (k === i ? { ...l, ...p } : l))); setV(null); };
-  const corpo = (c: Confirmacoes) => ({
+  const corpo = (c: Confirmacoes): Corpo<"CorteCorpo"> => ({
     linhas: linhas.map((l) => ({ lote_id: l.lote_id, pecas: num(l.pecas) ?? 0, peso_real_kg: num(l.peso) ?? 0, comprimento_barra_mm: num(l.barra) ?? null })),
     data_corte: dataCorte, observacao: obs.trim() || null, confirmacoes: c,
   });

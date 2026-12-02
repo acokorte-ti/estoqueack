@@ -22,6 +22,8 @@ Regras do backend. Valem junto com o `CLAUDE.md` da raiz.
 - `pytest` roda em SQLite e, no CI, também em PostgreSQL (`TEST_DATABASE_URL=postgresql+psycopg://…`; o banco indicado é **apagado**). Lint: `ruff`.
 - Na máquina do Eduardo não há PostgreSQL nem Docker: rodar SQLite local (`py -3.12 -m venv .venv`, `pip install -r requirements-dev.txt`) e deixar o PostgreSQL para o CI. Python alvo do container é 3.12; manter `timezone.utc` (regra UP017 ignorada).
 - Teste não pode depender da hora do dia (o R029 deixou o CI vermelho por isso).
+- **Mudou rota ou modelo Pydantic:** `python ../scripts/exportar_openapi.py` (grava `frontend/src/api/openapi.json`) e, no frontend, `npm run tipos-api`; commitar os dois. O CI falha se estiverem desatualizados, e a tela que mandar corpo incompatível não compila.
+- **Testes pelas telas** (`deploy/e2e/telas/`, Playwright, job `telas` do CI): `cd deploy/e2e/telas; npx playwright test` (≈ 30 s; sobe API com SQLite descartável e `MEGA_FALSO`, que só liga com `APP_ENV=e2e`). Regra nova que muda um caminho de tela → ajustar o teste do caminho.
 
 ## Carga inicial (T25)
 

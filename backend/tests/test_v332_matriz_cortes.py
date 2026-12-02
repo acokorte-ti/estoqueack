@@ -828,6 +828,30 @@ def test_c3_lote_com_reserva_pede_ciencia(amb):
     assert c["id"] and _saldo(client, ids["lmega60"]) == pytest.approx(2000 - prev - 1)
 
 
+def test_c4_corte_do_estoque_mega_conta_como_op_ja_atendida_no_pedido_ao_rj(amb):
+    """Eduardo, 2026-12-02: depois de um corte do Estoque Mega para a OP, o pedido ao RJ da mesma OP pede a
+    justificativa do OP_DUPLICADA (antes só solicitação e SA contavam). Com o consumo do corte estornado, não conta."""
+    client, u, ids, _ = amb
+    h = entrar(client, u["itu"])
+    corpo = corpo_solicitacao(ids["l33"], op=100604)
+    assert "OP_DUPLICADA" not in _cods(client.post("/api/solicitacoes/validar", json=corpo, headers=h).json())
+    prev = _previsto(client, u, ids["lmega60"], M_PECA, 12)
+    c = _cortar_itu(client, u, _corte_itu(100604, ids["lmega60"], consumo=prev, previsto=prev, pecas=12))
+    h = entrar(client, u["itu"])
+    v = client.post("/api/solicitacoes/validar", json=corpo, headers=h).json()
+    oc = [o for o in v["ocorrencias"] if o["codigo"] == "OP_DUPLICADA"]
+    assert oc and oc[0]["nivel"] == "CIENCIA" and "corte em Itu" in oc[0]["mensagem"]
+    assert client.post("/api/solicitacoes", json=corpo, headers=h).status_code == 409
+    # estornado o consumo do corte, a OP volta a não ter nada
+    mov = [m for m in client.get(f"/api/lotes/{ids['lmega60']}/movimentos").json()["itens"]
+           if m["tipo"] == "CONSUMO_OP" and m["op"] == 100604][-1]
+    r = client.post(f"/api/movimentos/{mov['id']}/estorno", json={"justificativa": "Lançado na OP errada"},
+                    headers=h)
+    assert r.status_code == 201, r.text
+    assert "OP_DUPLICADA" not in _cods(client.post("/api/solicitacoes/validar", json=corpo, headers=h).json())
+    assert c["id"]
+
+
 # ================================================================ consumo misto (Itu + RJ na mesma OP)
 
 @pytest.mark.parametrize("parte_itu", ["litu", "lmega60"])
@@ -846,8 +870,8 @@ def test_m1_consumo_misto_parte_em_itu_e_parte_no_rj(amb, parte_itu):
     corpo = corpo_solicitacao(ids["l33"], op=100601,
                               itens=[{"lote_id": ids["l33"], "modo": "CORTAR_RJ", "quantidade": 32}])
     sem_marca = _cods(client.post("/api/solicitacoes/validar", json=corpo, headers=h).json())
-    # OP_DUPLICADA olha solicitações e SAs (T07); o corte do Estoque Mega não tem SA, então não conta
-    assert ("OP_DUPLICADA" in sem_marca) is (parte_itu == "litu")
+    # Eduardo, 2026-12-02: o corte em Itu conta para o OP_DUPLICADA, também o do Estoque Mega (que não tem SA)
+    assert "OP_DUPLICADA" in sem_marca
     com_marca = _cods(client.post("/api/solicitacoes/validar", json={**corpo, "consumo_misto": True},
                                   headers=h).json())
     assert "OP_DUPLICADA" not in com_marca

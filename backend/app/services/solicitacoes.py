@@ -18,7 +18,7 @@ from app.domain.medidas import chave_multiplo, interpretar
 from app.domain.validacao import Nivel, Ocorrencia, Resultado
 from app.integrations.mega.consultas import SITUACOES_OP
 from app.models import (CadastroSa, Conteiner, CorteItu, ItemMP, LiberacaoCorte, Liga, LigaEquivalente, Lote,
-                        SolicitacaoCorte, Usuario)
+                        Movimento, SolicitacaoCorte, Usuario)
 
 from . import auditoria, movimentos, ops, peso_real
 from .base import (ErroNegocio, NaoEncontrado, Previa, agora, exigir_sem_pendencias, hoje, notificar, parametro,
@@ -163,6 +163,12 @@ def _validar_op(db: Session, dados: ops.DadosOp, ignorar_solicitacao: int | None
     if ignorar_solicitacao:
         q = q.where(SolicitacaoCorte.id != ignorar_solicitacao)
     qsa = select(CadastroSa.id).where(CadastroSa.op == dados.numero)
+    # Eduardo, 2026-12-02: o corte em Itu também conta (o do Estoque Mega não tem SA e não avisava); o corte cujo
+    # consumo foi estornado não conta mais
+    estornados = select(Movimento.estorno_de_id).where(Movimento.estorno_de_id.is_not(None))
+    consumos = select(Movimento.corte_itu_id).where(Movimento.tipo == "CONSUMO_OP", Movimento.corte_itu_id.is_not(None),
+                                                    Movimento.id.not_in(estornados))
+    qcorte = select(CorteItu.id).where(CorteItu.op == dados.numero, CorteItu.id.in_(consumos))
     if consumo_misto:
         # P26 (opção A): a segunda parte de uma OP com consumo misto não gera OP_DUPLICADA quando a primeira também foi
         # marcada (solicitação ou corte em Itu "consumo misto"); registro sem a marca continua gerando.
@@ -171,10 +177,11 @@ def _validar_op(db: Session, dados: ops.DadosOp, ignorar_solicitacao: int | None
         cortes = select(CorteItu.id).where(CorteItu.consumo_misto.is_(True))
         qsa = qsa.where(or_(CadastroSa.solicitacao_id.is_(None), CadastroSa.solicitacao_id.not_in(mistas)),
                         or_(CadastroSa.corte_itu_id.is_(None), CadastroSa.corte_itu_id.not_in(cortes)))
-    ja = db.scalar(q.limit(1)) or db.scalar(qsa.limit(1))
+        qcorte = qcorte.where(CorteItu.consumo_misto.is_(False))
+    ja = db.scalar(q.limit(1)) or db.scalar(qsa.limit(1)) or db.scalar(qcorte.limit(1))
     if ja:
         r.adicionar("OP_DUPLICADA", Nivel.CIENCIA,
-                    "Já existe solicitação ou SA para esta OP. Confirme que é uma nova necessidade.")
+                    "Já existe solicitação, SA ou corte em Itu para esta OP. Confirme que é uma nova necessidade.")
     return r
 
 

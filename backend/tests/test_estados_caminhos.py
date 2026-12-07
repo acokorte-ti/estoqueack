@@ -55,7 +55,7 @@ def test_lote_dividido_vale_o_estagio_menos_avancado(amb):
     client.post(f"/api/cops/{cop2['id']}/fechar", headers=h)
     assert _situacao(client, u, s["id"]) == "EM_COP"
     fab.obter().situacoes_sa[50001] = SituacaoSa(50001, True, "SA PECA", True, date.today(), 12)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     for sa in client.get("/api/sas").json()["itens"]:
         client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 50001,
                                                         "confirmacoes": {"SA_CODIGO_TROCADO": "Mesmo SA da OP"}},
@@ -98,7 +98,7 @@ def test_trocar_op_depois_do_sa_confirmado_avisa(amb):
     client.post(f"/api/cops/{cop['id']}/itens", json={"liberacao_ids": [lib]}, headers=h)
     client.post(f"/api/cops/{cop['id']}/fechar", headers=h)
     fab.obter().situacoes_sa[50001] = SituacaoSa(50001, True, "SA PECA", True, date.today(), 12)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     sa = client.get("/api/sas").json()["itens"][0]
     client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 50001}, headers=h)
     client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5}, headers=h)   # v3.19: só fecha com o PREÇO/KG

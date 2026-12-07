@@ -144,7 +144,8 @@ def preparar_usuarios(db) -> dict[str, str]:
     from app.core import seguranca
     from app.models import Usuario
     logins = {"itu": ("e2e.itu", "ESTOQUE", "ITU"), "rj": ("e2e.rj", "OPERACAO_RJ", "RJ"),
-              "analise": ("e2e.analise", "ANALISE", "ITU")}
+              "analise": ("e2e.analise", "ANALISE", "ITU"), "sa": ("e2e.sa", "CADASTRO_SA", "ITU"),
+              "financeiro": ("e2e.financeiro", "FINANCEIRO", "ITU")}
     for login, perfil, planta in logins.values():
         u = db.query(Usuario).filter_by(login=login).one_or_none() or Usuario(login=login)
         u.nome, u.email, u.perfil, u.planta = f"Teste {login}", None, perfil, planta
@@ -437,9 +438,12 @@ def _sa_confirmar(c: Cliente, u: dict, op: int, mega: MegaE2E, sa_id: int | None
         codigo = s["sa_codigo"] or s["sa_codigo_sugerido"]
         esperar(codigo, f"OP {op}: sem código de SA sugerido (estrutura da OP nem histórico)")
         mega.simular.add(codigo)
-        # spec v3.19: o SA só fecha com o PREÇO/KG, que só libera depois do código (Eduardo, 2026-12-02)
+        # spec v3.19: o SA só fecha com o PREÇO/KG, que só libera depois do código (Eduardo, 2026-12-02);
+        # o código é da Amanda (Cadastro de SA) e o PREÇO/KG, da Bruna (Financeiro) (Eduardo, 2026-12-07)
+        c.entrar(u["sa"])
         d = gravar(c, f"/api/sas/{s['id']}/codigo/validar", f"/api/sas/{s['id']}/codigo", {"sa_codigo": codigo})
         esperar(d["situacao"] == "AGUARDANDO_MEGA", f"SA {codigo}: esperava aguardar o PREÇO/KG: {d['situacao']}")
+        c.entrar(u["financeiro"])
         st, d = c.req("PATCH", f"/api/sas/{s['id']}", {"rs_kg": RS_KG_E2E})
         esperar(st == 200, f"SA {codigo}: PREÇO/KG não gravou: {st} {d}")
         esperar(d["situacao"] == "CONFIRMADO", f"SA {codigo} não confirmou: {d['situacao']}")

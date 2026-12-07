@@ -72,7 +72,7 @@ def _peca_inteira_recebida(client, u, ids, fab):
     lib = client.get("/api/cops/cortes-prontos").json()[0]["liberacao_id"]
     client.post(f"/api/cops/{cop['id']}/itens", json={"liberacao_ids": [lib]}, headers=h)
     client.post(f"/api/cops/{cop['id']}/fechar", headers=h)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     sa = client.get("/api/sas").json()["itens"][0]
     fab.obter().situacoes_sa[70001] = SituacaoSa(70001, True, "SA BLOCO", True, date.today(), 837)
     client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 70001}, headers=h)
@@ -118,7 +118,7 @@ def test_peca_inteira_corte_itu_conclui_e_sobra_vira_b2(amb):
     assert any(s["id"] == sa["id"] for s in client.get("/api/sas", headers=hrj).json()["itens"])
     r = client.post("/api/sas/nf", json=nf, headers=hrj)
     assert r.status_code == 400 and "SA confirmado" in _falta(r) and "PREÇO/KG" in _falta(r)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     from app.integrations.mega.gateway import SituacaoSa
     fab.obter().situacoes_sa[70009] = SituacaoSa(70009, True, "SA PECA", True, date.today(), 10)
     v = client.post(f"/api/sas/{sa['id']}/codigo/validar", json={"sa_codigo": 70009}, headers=h).json()

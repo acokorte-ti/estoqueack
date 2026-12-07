@@ -32,7 +32,7 @@ def test_listagem_do_cop_com_taxa_de_custo_fixo(amb):
     _, sa = _cop_fechado(client, u, ids, numero=804)   # 12 peças, 85 kg
 
     # o PREÇO/KG só depois do código do SA
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["sa"])
     client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 50104}, headers=h)
     # Financeiro (Bruna) grava o PREÇO/KG; o SA guarda a taxa e o valor por peça já vem com ela
     h = entrar(client, u["financeiro"])

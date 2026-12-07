@@ -76,7 +76,7 @@ function Progresso({ rotulo, feito, total }: { rotulo: string; feito: number; to
 
 /* ------------------------------------------------------------------ campos à mostra no cartão (spec v3.19 T14) */
 
-/** "Código do SA": campo e botão à vista (Amanda/Fabiano). Sem pendência grava direto; com pendência abre a janela. */
+/** "Código do SA": campo e botão à vista (Amanda; Admin). Sem pendência grava direto; com pendência abre a janela. */
 function CampoCodigo({ sa, pode, aoGravar, aoConferir }: {
   sa: Sa; pode: boolean; aoGravar: (msg: string) => void; aoConferir: (codigo: number, v: Validacao) => void;
 }) {
@@ -174,7 +174,7 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
       <div className={`campo-sa${falta ? " vazio" : ""}`}>
         <span className="rotulo-campo">{rotulo}</span>
         <span className="valor-fixo">{temRs(sa) ? rsKg(sa.rs_kg ?? 0) : falta ? "falta" : "—"}</span>
-        <span className="dica">{pode && aguardaCodigo ? "Libera depois que o código do SA for gravado."
+        <span className="dica">{pode && aguardaCodigo ? "Libera depois que a Amanda gravar o código do SA."
           : sa.valor_precificador ? `R$ ${reais(sa.valor_precificador)} por peça` : falta ? "sem ele o SA não fecha" : ""}</span>
       </div>
     );
@@ -226,10 +226,10 @@ export default function Sas() {
   // contrato §7.1 (R070): ferramenta só da homologação, só ADMIN
   const confirmaTeste = modoTeste && usuario?.perfil === "ADMIN";
   const altera = usuario?.perfil === "ESTOQUE" || usuario?.perfil === "ADMIN";
-  // spec v3.21: o Financeiro (Bruna) grava o R$/kg do precificador; o resto do SA fica só como texto para ela
-  const editaRs = altera || usuario?.perfil === "ANALISE" || usuario?.perfil === "FINANCEIRO";
-  // spec v3.13 T14 / contrato §7 [P36]: a Amanda (perfil Análise) também informa o código do SA depois de cadastrar no Mega
-  const informaCodigo = altera || usuario?.perfil === "ANALISE";
+  // Eduardo, 2026-12-07 (spec v3.27 T14): o código do SA é só da Amanda (perfil Cadastro de SA) e o PREÇO/KG, que libera
+  // depois dele, só da Bruna (Financeiro); o Admin cobre as duas. Os outros veem os dois campos como texto
+  const informaCodigo = usuario?.perfil === "CADASTRO_SA" || usuario?.perfil === "ADMIN";
+  const editaRs = usuario?.perfil === "FINANCEIRO" || usuario?.perfil === "ADMIN";
   // Eduardo, 2026-11-19 (pendências item 17): a NF do corte em Itu (B2) é emitida no RJ e informada pelo Marcelo
   const informaNfB2 = usuario?.perfil === "OPERACAO_RJ" || usuario?.perfil === "ADMIN";
   const seleciona = altera || informaNfB2;
@@ -404,7 +404,7 @@ export default function Sas() {
         <div>
           <h1>Cadastro de SA</h1>
           <p>Pedidos de SA (semiacabado) agrupados por COP, e os do corte em Itu de material RJ. O Fabiano confere e pede o SA;
-            a Amanda cadastra no Mega e grava o código; a Bruna grava o PREÇO/KG. <strong>O SA só fecha com o código
+            a Amanda cadastra no Mega e grava o código; só então libera para a Bruna gravar o PREÇO/KG. <strong>O SA só fecha com o código
             conferido no Mega e o PREÇO/KG</strong>, e o RJ só informa a NF de um COP com todos os SAs fechados.</p>
         </div>
         <div className="acoes-cabecalho">

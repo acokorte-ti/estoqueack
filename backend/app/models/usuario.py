@@ -17,6 +17,7 @@ class Perfil(str, enum.Enum):
     OPERACAO_RJ = "OPERACAO_RJ"    # Marcelo — corte, peso real, COP, entrada por NF no RJ
     ANALISE = "ANALISE"            # Renato — consulta, destinações, notas
     FINANCEIRO = "FINANCEIRO"      # Bruna — R$/kg do precificador no Cadastro de SA; consulta o resto
+    CADASTRO_SA = "CADASTRO_SA"    # Amanda — código do SA no Cadastro de SA; consulta o resto
 
 
 class Usuario(Base):

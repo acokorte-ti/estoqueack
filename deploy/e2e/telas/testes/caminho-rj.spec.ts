@@ -4,7 +4,7 @@
  *   b. Pedir corte com esse lote → Enviar ao RJ (Estoque Itu)
  *   c. Cortes a fazer no RJ → Registrar corte (Operação RJ)
  *   d. Montar envio (COP) → adicionar o corte → Fechar COP (Operação RJ)
- *   e. Cadastro de SA: código (Análise), R$/kg (Financeiro), "Confirmar SA (teste)" (Admin)
+ *   e. Cadastro de SA: código (Cadastro de SA), R$/kg (Financeiro), "Confirmar SA (teste)" (Admin)
  *   f. Informar NF e Enviar o COP (Operação RJ)
  *   g. Receber em Itu (Estoque Itu) → solicitação concluída
  * Os passos dependem um do outro (o lote do "a" é o do pedido do "b" e assim por diante): rodam em série e param no
@@ -158,10 +158,28 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     await semErroDeCampo(page);
   });
 
-  test("e1. Cadastro de SA: Análise grava o código do SA sugerido", async ({ page }) => {
-    await entrar(page, "analise");
+  test("e0. Cadastro de SA: o Estoque Itu só consulta o código e o PREÇO/KG", async ({ page }) => {
+    await entrar(page, "estoque");
     await irPeloMenu(page, "Cadastro de SA");
     const cartao = page.getByRole("article", { name: `OP ${OP_RJ}` });
+    await expect(cartao).toBeVisible();
+    await expect(cartao.getByRole("textbox")).toHaveCount(0);
+  });
+
+  test("e0b. Cadastro de SA: PREÇO/KG travado para a Bruna antes do código", async ({ page }) => {
+    await entrar(page, "financeiro");
+    await irPeloMenu(page, "Cadastro de SA");
+    const cartao = page.getByRole("article", { name: `OP ${OP_RJ}` });
+    await expect(cartao).toContainText("Libera depois que a Amanda gravar o código do SA.");
+    await expect(cartao.getByRole("textbox")).toHaveCount(0);
+  });
+
+  test("e1. Cadastro de SA: a Amanda (perfil Cadastro de SA) grava o código do SA sugerido", async ({ page }) => {
+    await entrar(page, "sa");
+    await irPeloMenu(page, "Cadastro de SA");
+    const cartao = page.getByRole("article", { name: `OP ${OP_RJ}` });
+    // Eduardo, 2026-12-07: a Amanda grava o código; o PREÇO/KG é só da Bruna
+    await expect(cartao.getByRole("textbox", { name: /PREÇO\/KG/ })).toHaveCount(0);
     await expect(cartao.getByRole("textbox", { name: /Código do SA/ })).toHaveValue(String(SA_OP_RJ));
     await cartao.getByRole("button", { name: `Gravar o código do SA da OP ${OP_RJ}` }).click();
     await aviso(page, `Código ${SA_OP_RJ} gravado na OP ${OP_RJ}. Aguardando a confirmação no Mega.`);
@@ -171,7 +189,9 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
 
   test("e2. Cadastro de SA: Financeiro grava o PREÇO/KG", async ({ page }) => {
     await entrar(page, "financeiro");
-    await irPeloMenu(page, "Cadastro de SA");
+    // o alerta da Bruna sai quando a Amanda grava o código
+    await page.getByRole("button", { name: /^Avisos: \d+ não lido/ }).click();
+    await page.getByRole("dialog", { name: "Avisos" }).getByRole("button", { name: new RegExp(`SA ${SA_OP_RJ} da OP ${OP_RJ}.*falta o PREÇO/KG`) }).click();
     const cartao = page.getByRole("article", { name: `OP ${OP_RJ}` });
     await cartao.getByRole("textbox", { name: /PREÇO\/KG/ }).fill("12,50");
     // Eduardo, 2026-12-02: gravar o PREÇO/KG baixa a listagem para faturamento do COP (.xlsx)

@@ -174,6 +174,24 @@ def pendencias_analise(db: Session) -> list[dict]:
     ]
 
 
+def _sa_item(s: CadastroSa) -> dict[str, Any]:
+    cop = s.cop_item.cop if s.cop_item else None
+    return {"id": s.id, "op": s.op, "cliente": s.cliente, "material": s.material, "dimensao": s.dimensao,
+            "peso_kg": s.peso_kg, "sa_codigo": s.sa_codigo, "situacao": s.situacao,
+            "sa_no_mega": svc_sas.sa_no_mega(s), "cop": cop.numero if cop else None,
+            "origem": s.origem, "criado_em": s.criado_em.isoformat()}
+
+
+def pendencias_cadastro_sa(db: Session) -> list[dict]:
+    """Perfil Cadastro de SA (a Amanda, spec v3.27 T03): os SAs que esperam o código, do mais antigo ao mais novo.
+    Só ela e o Admin gravam o código, e sem ele o PREÇO/KG não libera para a Bruna (Eduardo, 2026-12-07)."""
+    q = (select(CadastroSa).options(selectinload(CadastroSa.cop_item).selectinload(CopItem.cop))
+         .where(CadastroSa.origem != "CARGA", CadastroSa.situacao.in_(("PENDENTE", "PREPARADO")))
+         .order_by(CadastroSa.criado_em, CadastroSa.id))
+    return [_p("SA_SEM_CODIGO", "SAs aguardando o código", [_sa_item(s) for s in db.scalars(q)], "/sa",
+               nivel="ALERTA")]
+
+
 def pendencias_financeiro(db: Session) -> list[dict]:
     """Perfil Financeiro (spec v3.21 T03): os SAs que esperam o PREÇO/KG (SA da carga fica como veio), só os com o
     código do SA já gravado, porque antes disso o PREÇO/KG não libera (Eduardo, 2026-12-02). Os já achados no Mega
@@ -182,13 +200,7 @@ def pendencias_financeiro(db: Session) -> list[dict]:
          .where(CadastroSa.origem != "CARGA", CadastroSa.situacao.in_(("AGUARDANDO_MEGA", "CONFIRMADO")),
                 or_(CadastroSa.rs_kg.is_(None), CadastroSa.rs_kg <= 0))
          .order_by(CadastroSa.criado_em, CadastroSa.id))
-    itens = []
-    for s in db.scalars(q):
-        cop = s.cop_item.cop if s.cop_item else None
-        itens.append({"id": s.id, "op": s.op, "cliente": s.cliente, "material": s.material, "dimensao": s.dimensao,
-                      "peso_kg": s.peso_kg, "sa_codigo": s.sa_codigo, "situacao": s.situacao,
-                      "sa_no_mega": svc_sas.sa_no_mega(s), "cop": cop.numero if cop else None,
-                      "origem": s.origem, "criado_em": s.criado_em.isoformat()})
+    itens = [_sa_item(s) for s in db.scalars(q)]
     itens.sort(key=lambda x: not x["sa_no_mega"])            # estável: dentro de cada grupo, o mais antigo primeiro
     return [
         _p("SA_SEM_PRECIFICADOR", "SAs aguardando o PREÇO/KG", itens, "/sa",
@@ -232,6 +244,8 @@ def pendencias(db: Session, usuario: Usuario) -> dict[str, Any]:
         grupos["OPERACAO_RJ"] = pendencias_rj(db)
     if p in ("ANALISE", "ADMIN"):
         grupos["ANALISE"] = pendencias_analise(db)
+    if p in ("CADASTRO_SA", "ADMIN"):
+        grupos["CADASTRO_SA"] = pendencias_cadastro_sa(db)
     if p in ("FINANCEIRO", "ADMIN"):
         grupos["FINANCEIRO"] = pendencias_financeiro(db)
     rj = p == "OPERACAO_RJ"

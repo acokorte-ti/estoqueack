@@ -3,7 +3,7 @@
  *   i1. Pedir corte com o lote RJ no Rio 70×610, modo "Trazer peça inteira" → Enviar ao RJ (Estoque Itu)
  *   i2. Cortes a fazer no RJ → Registrar corte com o peso da barra inteira (Operação RJ)
  *   i3. Montar envio (COP) → adicionar a barra → Fechar COP (Operação RJ)
- *   i4. Cadastro de SA com o peso previsto: código (Análise), PREÇO/KG (Financeiro), confirmação de teste (Admin)
+ *   i4. Cadastro de SA com o peso previsto: código (Cadastro de SA), PREÇO/KG (Financeiro), confirmação de teste (Admin)
  *   i5. Informar NF e Enviar o COP (Operação RJ)
  *   i6. Receber em Itu: a barra vira lote RJ em Itu e a solicitação fica "Aguardando corte em Itu"
  *   i7. Painel "Peças inteiras do RJ aguardando peso real" → Informar peso real (corte em Itu com o consumo pesado)
@@ -86,8 +86,8 @@ test.describe("Peça inteira do RJ pelas telas (i)", () => {
     await semErroDeCampo(page);
   });
 
-  test("i4a. Cadastro de SA com o peso previsto: Análise grava o código", async ({ page }) => {
-    await entrar(page, "analise");
+  test("i4a. Cadastro de SA com o peso previsto: perfil Cadastro de SA grava o código", async ({ page }) => {
+    await entrar(page, "sa");
     await irPeloMenu(page, "Cadastro de SA");
     const cartao = page.getByRole("article", { name: `OP ${OP}` });
     await expect(cartao).toContainText(`${kgBr(estado.previsto)} kg`);       // SA com o previsto, não a barra

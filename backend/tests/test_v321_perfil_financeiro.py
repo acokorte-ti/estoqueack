@@ -39,7 +39,7 @@ def test_financeiro_ve_pendencia_recebe_aviso_e_grava_so_o_rs_kg(amb):
     r = client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5}, headers=h)
     assert r.status_code == 400 and "Grave primeiro o código do SA" in r.json()["detail"]
     assert "SA_AGUARDANDO_PRECIFICADOR" not in [a["tipo"] for a in client.get("/api/notificacoes").json()["itens"]]
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["sa"])
     client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 50201}, headers=h)
     h = entrar(client, u["financeiro"])
 
@@ -57,7 +57,7 @@ def test_financeiro_ve_pendencia_recebe_aviso_e_grava_so_o_rs_kg(amb):
     assert r.status_code == 200, r.text
     assert r.json()["rs_kg"] == 42.5 and r.json()["ncm"] != "99999999" and r.json()["pedido"] != "X1"
 
-    # o resto do Cadastro de SA é do Estoque Itu (e da Amanda, perfil Análise, no código)
+    # o resto do Cadastro de SA é do Estoque Itu e, no código, da Amanda (perfil Cadastro de SA)
     assert client.post(f"/api/sas/{sa['id']}/codigo/validar", json={"sa_codigo": 37983}, headers=h).status_code == 403
     assert client.post("/api/sas/preparar", json={"ids": [sa["id"]]}, headers=h).status_code == 403
     assert client.post("/api/sas/verificar", json={"ids": [sa["id"]]}, headers=h).status_code == 403

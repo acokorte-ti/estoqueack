@@ -10,6 +10,7 @@ const PERFIS: { valor: Perfil; ajuda: string }[] = [
   { valor: "ESTOQUE", ajuda: "Movimentações em Itu: corte, recebimento, SA, consumo e RETO" },
   { valor: "OPERACAO_RJ", ajuda: "Barra Mansa: entrada por NF, corte, peso real e COP" },
   { valor: "ANALISE", ajuda: "Consulta, relatórios, destinações e notas" },
+  { valor: "CADASTRO_SA", ajuda: "Código do SA no Cadastro de SA; consulta o resto" },
   { valor: "FINANCEIRO", ajuda: "PREÇO/KG no Cadastro de SA; consulta o resto" },
   { valor: "ADMIN", ajuda: "Tudo, inclusive usuários e parâmetros" },
 ];

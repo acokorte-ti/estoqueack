@@ -16,7 +16,7 @@ from app.models import CadastroSa, Cop, CopItem, DivergenciaRecebimento, Liberac
 
 from . import auditoria, movimentos, ops, sas
 from . import solicitacoes as sol_svc
-from .base import ErroNegocio, NaoEncontrado, Previa, agora, exigir_sem_pendencias, notificar, parametro
+from .base import CADASTRO_SA, ErroNegocio, NaoEncontrado, Previa, agora, exigir_sem_pendencias, notificar, parametro
 from .estoque import bitola
 from .fluxo import material_texto, recalcular_solicitacao
 
@@ -258,7 +258,7 @@ def fechar(db: Session, cop_id: int, *, usuario: Usuario, ip: str | None) -> Cop
     cop.situacao, cop.fechado_em = "FECHADO", agora()
     db.flush()
     _recalcular(db, cop)
-    notificar(db, perfis=ESTOQUE_ITU, tipo="COP_FECHADO",
+    notificar(db, perfis=ESTOQUE_ITU + CADASTRO_SA, tipo="COP_FECHADO",
               texto=f"COP {cop.numero} fechado pelo RJ com {len(cop.itens)} item(ns): SA a fazer.",
               link=f"/sa?cop={cop.numero}")
     auditoria.registrar(db, "COP_FECHADO", usuario_id=usuario.id, entidade="cop", entidade_id=cop.id,

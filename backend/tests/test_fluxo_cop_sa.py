@@ -52,7 +52,7 @@ def test_caminho_a_corte_rj(amb):
     assert client.post(f"/api/cops/{cop['id']}/enviar", headers=h).status_code == 409
 
     # Itu: SA novo (a peça nunca teve SA), informa o código e o Mega confirma
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     fila = client.get("/api/sas").json()
     assert fila["cops_aguardando_sa"][0]["numero"] == 601
     sa = fila["itens"][0]
@@ -105,7 +105,7 @@ def test_caminho_a_corte_rj(amb):
     lib = client.get("/api/cops/cortes-prontos").json()[0]["liberacao_id"]
     client.post(f"/api/cops/{cop2['id']}/itens", json={"liberacao_ids": [lib]}, headers=h)
     client.post(f"/api/cops/{cop2['id']}/fechar", headers=h)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     sa2 = [s for s in client.get("/api/sas").json()["itens"] if s["solicitacao_id"] == sid2][0]
     assert sa2["sa_codigo"] == 50001 and sa2["sa_novo"] is False
     _confirmar_no_mega(fab, 50002)   # código existe no Mega: só a troca precisa de justificativa
@@ -125,7 +125,7 @@ def test_caminho_b_peca_inteira_gera_lote_rj_em_itu(amb):
     lib = client.get("/api/cops/cortes-prontos").json()[0]["liberacao_id"]
     client.post(f"/api/cops/{cop['id']}/itens", json={"liberacao_ids": [lib]}, headers=h)
     cop = client.post(f"/api/cops/{cop['id']}/fechar", headers=h).json()
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     sa = client.get("/api/sas").json()["itens"][0]
     assert sa["peso_kg"] == pytest.approx(previsto)          # peça inteira: SA com o previsto [P03]
     client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 60001}, headers=h)
@@ -168,7 +168,7 @@ def _sa_pendente(client, u, ids):
     cop = client.post("/api/cops", json={"numero": 700}, headers=h).json()
     client.post(f"/api/cops/{cop['id']}/itens", json={"liberacao_ids": [lib]}, headers=h)
     client.post(f"/api/cops/{cop['id']}/fechar", headers=h)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     return h, client.get("/api/sas").json()["itens"][0]
 
 

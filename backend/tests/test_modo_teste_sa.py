@@ -119,7 +119,7 @@ def test_confirmar_sa_teste_aguardando_mega_usa_o_codigo_informado(amb, modo):
     client, u, ids, _ = amb
     modo(True)
     _, _, sa = _cop_fechado(client, u, ids)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["admin"])   # código e PREÇO/KG: Admin cobre a Amanda e a Bruna
     r = client.post(f"/api/sas/{sa['id']}/codigo", json={"sa_codigo": 50007}, headers=h)
     assert r.json()["situacao"] == "AGUARDANDO_MEGA"                          # Mega falso sem a carga do SA
     client.patch(f"/api/sas/{sa['id']}", json={"rs_kg": 42.5}, headers=h)    # PREÇO/KG só depois do código

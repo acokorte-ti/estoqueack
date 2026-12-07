@@ -15,6 +15,7 @@ export const USUARIOS = {
   rj: { login: "teste.rj", nome: "Operacao Teste" },
   analise: { login: "teste.analise", nome: "Analise Teste" },
   financeiro: { login: "teste.financeiro", nome: "Financeiro Teste" },
+  sa: { login: "teste.sa", nome: "Cadastro Sa Teste" },
   admin: { login: "teste.admin", nome: "Admin Teste" },
 } as const;
 export type PerfilTeste = keyof typeof USUARIOS;

@@ -2555,7 +2555,8 @@
                   "ESTOQUE",
                   "OPERACAO_RJ",
                   "ANALISE",
-                  "FINANCEIRO"
+                  "FINANCEIRO",
+                  "CADASTRO_SA"
                 ],
                 "type": "string"
               },
@@ -2655,7 +2656,8 @@
               "ESTOQUE",
               "OPERACAO_RJ",
               "ANALISE",
-              "FINANCEIRO"
+              "FINANCEIRO",
+              "CADASTRO_SA"
             ],
             "title": "Perfil",
             "type": "string"

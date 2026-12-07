@@ -145,7 +145,7 @@ export const num = (s: string) => {
   return Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
 };
 
-export type Perfil = "ADMIN" | "ESTOQUE" | "OPERACAO_RJ" | "ANALISE" | "FINANCEIRO";
+export type Perfil = "ADMIN" | "ESTOQUE" | "OPERACAO_RJ" | "ANALISE" | "FINANCEIRO" | "CADASTRO_SA";
 
 export interface Usuario {
   id: number;
@@ -182,6 +182,7 @@ export const NOME_PERFIL: Record<Perfil, string> = {
   OPERACAO_RJ: "Operação RJ",
   ANALISE: "Análise",
   FINANCEIRO: "Financeiro",
+  CADASTRO_SA: "Cadastro de SA",
 };
 
 export const kg = (v: number) =>

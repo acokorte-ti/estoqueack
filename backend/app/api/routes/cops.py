@@ -18,12 +18,12 @@ router = APIRouter(tags=["COP e SA"])
 
 RJ = deps.exigir_perfil("OPERACAO_RJ")
 ITU = deps.exigir_perfil("ESTOQUE")
-VER_COP = deps.exigir_perfil("OPERACAO_RJ", "ESTOQUE", "ANALISE", "FINANCEIRO")
-VER_SA = deps.exigir_perfil("ESTOQUE", "OPERACAO_RJ", "ANALISE", "FINANCEIRO")
-RS_KG = deps.exigir_perfil("ESTOQUE", "ANALISE", "FINANCEIRO")
-# P36 [proposta] (spec v3.13 T14): a Amanda cadastra o SA no Mega e informa o código com usuário próprio, perfil
-# Análise; o Estoque Itu e o Admin continuam podendo
-INFORMA_SA = deps.exigir_perfil("ESTOQUE", "ANALISE")
+VER_COP = deps.exigir_perfil("OPERACAO_RJ", "ESTOQUE", "ANALISE", "FINANCEIRO", "CADASTRO_SA")
+VER_SA = deps.exigir_perfil("ESTOQUE", "OPERACAO_RJ", "ANALISE", "FINANCEIRO", "CADASTRO_SA")
+# Eduardo, 2026-12-07 (spec v3.27 T14): só a Amanda (perfil Cadastro de SA) e o Admin gravam o código do SA; só a Bruna
+# (Financeiro) e o Admin gravam o PREÇO/KG. O Estoque Itu edita os outros dados do SA.
+EDITA_SA = deps.exigir_perfil("ESTOQUE", "FINANCEIRO")
+INFORMA_SA = deps.exigir_perfil("CADASTRO_SA")
 SituacaoCop = Literal["ABERTO", "FECHADO", "ENVIADO", "RECEBIDO_PARCIAL", "RECEBIDO"]
 # Lançamento novo só Fio Certo (Eduardo, 2026-11-17); NFs antigas (MEDIO_VALE, OUTRO, carga) seguem na leitura
 Emitente = Literal["FIO_CERTO"]
@@ -244,10 +244,12 @@ class EdicaoSa(BaseModel):
 
 @router.patch("/sas/{sa_id}")
 def editar_sa(sa_id: int, c: EdicaoSa, request: Request, db: Session = Depends(get_db),
-              u: Usuario = Depends(RS_KG)) -> dict:
+              u: Usuario = Depends(EDITA_SA)) -> dict:
     dados = c.model_dump(exclude_unset=True)
-    if u.perfil in ("ANALISE", "FINANCEIRO") and set(dados) - {"rs_kg"}:      # só o R$/kg do precificador
+    if u.perfil == "FINANCEIRO":      # só o PREÇO/KG
         dados = {k: v for k, v in dados.items() if k == "rs_kg"}
+    elif u.perfil == "ESTOQUE" and "rs_kg" in dados:
+        raise HTTPException(403, "O PREÇO/KG é gravado pelo Financeiro (Bruna) ou pelo Administrador.")
     return sas.para_dict(db, sas.editar(db, sa_id, dados, usuario=u, ip=deps.ip_cliente(request)))
 
 

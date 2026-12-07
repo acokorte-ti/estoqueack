@@ -206,7 +206,7 @@ Vale quando `sobra_kg > 0` e `sobra_na_bitola: false` (sobra na bitola continua 
 - `201` ganha: `lote_sobra: {id, codigo, bitola}|null`, `sobra_destino` (`RETO` | `LOTE_NOVO` | null), `sobra_espessura_mm`, `sobra_largura_mm`, `sobra_diametro_mm`.
 - Parâmetros novos da T23 (§10): `RETO_ESP_LIMITE` = 50, `RETO_LARG_MAX_ATE_LIMITE` = 200, `RETO_LARG_MAX_ACIMA` = 250 (mm; `PATCH /api/parametros/{chave}`, só Admin).
 
-## 7. T14 SA ✅ (Estoque Itu altera; Operação RJ, Análise e Financeiro consultam; Análise e Financeiro editam o R$/kg)
+## 7. T14 SA ✅ (Estoque Itu altera os dados; Cadastro de SA grava o código; Financeiro grava o `rs_kg`; Operação RJ e Análise consultam; §16.9)
 
 - `GET /api/sas?situacao=&origem=&op=&cop=&nao_exportados=`: sem filtro, traz os não confirmados. A resposta tem `cops_aguardando_sa[]` (para o topo da tela) e `itens[]`:
 
@@ -225,10 +225,10 @@ Vale quando `sobra_kg > 0` e `sobra_na_bitola: false` (sobra na bitola continua 
 - `sa_novo: true` → linha "SA novo – cadastrar no Mega". `atrasado: true` → vermelho (48 h sem confirmação).
 - `avisos[]` (R026, v3.1; aviso cinza, não bloqueia): `{ codigo, nivel: "ALERTA", mensagem, … }`. `NF_DIFERENTE_MEGA` (NF informada ≠ NF da entrada do SA no Mega; traz `nf`, `nf_mega`) e `IPI_DIFERENTE_MEGA` (IPI do histórico ≠ IPI do NCM no Mega; traz `ipi`, `ipi_mega` em %). `IPI_DIFERENTE_MEGA` também aparece como ALERTA no `/codigo/validar`; `NF_DIFERENTE_MEGA` também no `/cops/{id}/enviar/validar` (com `dados.itens`).
 - **SA só fecha com o precificador (spec v3.19, 2026-11-19):** a linha só vira `CONFIRMADO` com o SA achado no Mega **e** `rs_kg` > 0 (fora `origem: "CARGA"`). Achado no Mega sem `rs_kg`, fica `AGUARDANDO_MEGA` com `"sa_no_mega": true`; o `PATCH` que grava o `rs_kg` fecha a linha na hora (sem ler o Mega de novo) e devolve `situacao: "CONFIRMADO"`. Campos novos em cada item: `sa_no_mega` (bool) e `precificador_obrigatorio` (bool, `false` só no histórico da carga). Gravar outro código apaga o que o Mega disse do anterior.
-- `PATCH /api/sas/{id}` `{ rs_kg, sa_descricao, ncm, icms, ipi, pedido, quantidade, peso_kg }` (Análise: só `rs_kg`; confirmado: só `rs_kg`). **`rs_kg` é obrigatório antes da NF** (spec v3.16): com NF já informada, ou com a linha `CONFIRMADO` (v3.19), `rs_kg: null`/`0` → 400 (corrigir pode, apagar não).
+- `PATCH /api/sas/{id}` `{ rs_kg, sa_descricao, ncm, icms, ipi, pedido, quantidade, peso_kg }` (Estoque Itu: tudo menos `rs_kg`, que dá **403**; Financeiro: só `rs_kg`; Admin: tudo; Análise e Cadastro de SA: 403; confirmado: só `rs_kg`). **`rs_kg` é obrigatório antes da NF** (spec v3.16): com NF já informada, ou com a linha `CONFIRMADO` (v3.19), `rs_kg: null`/`0` → 400 (corrigir pode, apagar não).
 - Vista por COP (2026-11-18): a T14 filtra com `cop=<número do COP>` e agrupa no frontend por `cop.numero` (linhas sem `cop` = corte em Itu / B2).
 - `POST /api/sas/preparar` `{ ids }` → Preparado.
-- `POST /api/sas/{id}/codigo/validar` e `POST /api/sas/{id}/codigo` `{ sa_codigo, confirmacoes }`: `SA_CODIGO_TROCADO` (CIENCIA) se diferente do sugerido. Fica *Aguardando Mega* e o sistema já tenta confirmar. **Quem pode (2026-11-17, R063, spec v3.13 T14, [proposta, P36]):** Estoque Itu, **Análise** (a Amanda, que cadastra o SA no Mega, com usuário próprio nesse perfil) e Admin; o resto da T14 não muda.
+- `POST /api/sas/{id}/codigo/validar` e `POST /api/sas/{id}/codigo` `{ sa_codigo, confirmacoes }`: `SA_CODIGO_TROCADO` (CIENCIA) se diferente do sugerido. Fica *Aguardando Mega* e o sistema já tenta confirmar. **Quem pode (2026-12-07, spec v3.27):** só **Cadastro de SA** (a Amanda) e Admin; Estoque Itu e Análise: 403.
 - `POST /api/sas/verificar` `{ ids? }` ("Verificar no Mega agora") → `{ verificados, confirmados, falta_precificador, erro }` (`confirmados` = fechados agora; `falta_precificador` = achados no Mega que esperam o `rs_kg`).
 - `POST /api/sas/nf` `{ ids, numero, emitente?, data? }` (`emitente` só `FIO_CERTO`, padrão): NF só fiscal do caminho B2 (linhas `CORTE_ITU`). Desde 2026-11-18 [proposta, P44(a)]: 400 se alguma linha não está `CONFIRMADO` ou não tem `rs_kg` > 0.
 - 📋 F1.1: "Exportar pedidos selecionados" e "Exportar SAs novos para o Renato" (Excel, layout da planilha de SA).
@@ -292,6 +292,7 @@ Ocorrências: `NF_DUPLICADA`, `SEM_ITENS`, `LIGA_DESCONHECIDA#n`, `BITOLA_INCOMP
 - `nivel`: `ALERTA` (destacar) ou `NORMAL`; com `quantidade` 0 vem sempre `NORMAL`. `itens` traz no máximo 10 (o `link` abre a lista completa). A ordem dos grupos é a ordem de exibição.
 - **ESTOQUE** (Fabiano, Matheus): `SA_SEGURANDO_COP` (itens `{cop_id, cop, sas_pendentes, precificador_pendentes, itens, fechado_em}`; desde 2026-11-18 o COP fica aqui até ter SA confirmado **e** R$/kg em todos os itens, sempre no topo), `COP_EM_TRANSITO` (COPs no formato da lista do §4), `PECA_INTEIRA_AGUARDANDO_CORTE` e `MATERIAL_INSUFICIENTE` (solicitações `{id, numero, op, cliente, quantidade, prazo, situacao, atraso, dias_em_aberto, material, conteiner}`), `SA_SEM_CONFIRMACAO` (`{id, op, situacao, sa_codigo, criado_em}`, passou do prazo de 48 h).
 - **OPERACAO_RJ** (Marcelo): `FILA_CORTE` (por prazo), `FILA_CORTE_ATRASADA`, `CORTES_FORA_DE_COP` (formato de `cortes-prontos`), `COP_ABERTO`, `COP_AGUARDANDO_SA`, `COP_AGUARDANDO_NF`.
+- **CADASTRO_SA** (Amanda, §16.9): `SA_SEM_CODIGO`.
 - **FINANCEIRO** (Bruna, §16.6): `SA_SEM_PRECIFICADOR`.
 - **ANALISE** (Renato): `RESERVA_VENCENDO` (`{destinacao_id, lote_id, lote, tipo, descricao, kg, validade}`, próximos 7 dias), `DIVERGENCIA_MEGA` (itens da T16), `EXCECOES_SEMANA` (`{movimento_id, lote_id, tipo, kg, op, codigos, justificativa, usuario, criado_em}`).
 - `atrasos`: solicitações Enviadas, Parciais e com Material insuficiente por faixa (7 / 15 dias). `divergencias_mega.quantidade` vem `null` para a Operação RJ (não enxerga o Estoque Mega).
@@ -477,7 +478,7 @@ Campos novos opcionais: `fornecedor`, `serie`, `ncm`, `packing_list`, `di_duimp`
 ## 16.6 Perfil Financeiro (2026-11-23, spec v3.21; migração 0014)
 
 - `perfil` aceita `FINANCEIRO` (`POST/PATCH /api/usuarios`; a 0014 alarga o `ck_usuario_perfil`). Nome na tela: "Financeiro".
-- **Grava:** só `PATCH /api/sas/{id}` com `rs_kg` (outros campos do corpo são ignorados, como na Análise). Informar código, preparar, verificar no Mega, NF do B2, COP, solicitação, reserva e ajuste: `403`.
+- **Grava:** só `PATCH /api/sas/{id}` com `rs_kg` (outros campos do corpo são ignorados). Informar código, preparar, verificar no Mega, NF do B2, COP, solicitação, reserva e ajuste: `403`.
 - **Consulta:** `GET /api/sas`, `/api/sas/{id}`, `/api/exportar/sas.xlsx`, `/api/cops`, `/api/cops/{id}`, e o que é de todos os perfis (lotes, solicitações, entradas por NF, calculadora). Não vê `/api/conciliacao`, `/api/entradas-mega` nem `/api/recebimentos`.
 - **Painel:** grupo `FINANCEIRO` com `SA_SEM_PRECIFICADOR` (o Admin também recebe): itens `{id, op, cliente, material, dimensao, peso_kg, sa_codigo, situacao, sa_no_mega, cop, origem, criado_em}` dos SAs sem R$/kg (fora os da carga), primeiro os `sa_no_mega` (só falta o R$/kg para fechar); `nivel` `ALERTA` se houver algum `sa_no_mega`; campo extra `no_mega` (quantos). `link` `/sa`.
 - **Sino:** `SA_AGUARDANDO_PRECIFICADOR` ao fechar o COP (`link` `/sa?cop=<número>`) e ao registrar corte em Itu de lote fiscal RJ que cria SA (`link` `/sa`).
@@ -495,6 +496,14 @@ Campos novos opcionais: `fornecedor`, `serie`, `ncm`, `packing_list`, `di_duimp`
 - `GET /api/admin/cortes-rj?de=&ate=&op=&busca=&origem=SISTEMA|PLANILHA&situacao=…&estornados=true&pagina=1&por_pagina=100` (só Admin; os demais `403`): `{ itens, total, pagina, por_pagina, totais: {cortes, pecas, peso_real_kg, estornados, sistema, planilha}, periodo: {de, ate} | null }`. Cada item: `id` (liberação), `data_corte`, `registrado_em`, `registrado_por`, `origem` + `origem_nome` + `origem_ref` (aba/linha da planilha), `solicitacao_id`, `solicitacao`, `op`, `cliente`, `item_descricao`, `modo`, `lote_id`, `lote`, `liga`, `bitola`, `conteiner`, `lote_trocado`, `pecas`, `peso_real_kg`, `previsto_kg`, `diferenca_pct`, `comprimento_barra_mm`, `observacao`, `cop`, `cop_id`, `situacao` (`CORTE_PRONTO` = fora de COP e esperando COP, como em `cortes-prontos`; `SEM_COP` = fora de COP com a solicitação já concluída ou em trânsito, corte antigo da carga; `EM_COP`, `EM_TRANSITO`, `RECEBIDO`, `ESTORNADO`) + `situacao_nome`, `estornado`, `corrigido`. Ordem: data do corte, mais recente primeiro. Totais sem os estornados.
 - `GET /api/admin/cortes-rj.xlsx` com os mesmos filtros: planilha com a lista inteira.
 - `GET /api/admin/cortes-rj/{id}`: o item + `confirmacoes` do lançamento, `movimentos` (todos os movimentos com `liberacao_id` = o corte: `tipo`, `tipo_descricao`, `kg`, `lote`, `data`, `registrado_em`, `usuario`, `justificativa`, `da_carga`) e `correcoes` (auditorias `COP_ITEM_EDITADO` do item do COP: `quando`, `usuario`, `antes`/`depois` com `op`, `cliente`, `pecas`, `peso_kg`, `motivo`). `404` se não existe.
+
+## 16.9 Perfil Cadastro de SA (2026-12-07, spec v3.27; migração 0016)
+
+- `perfil` aceita `CADASTRO_SA` (`POST/PATCH /api/usuarios`; a 0016 alarga o `ck_usuario_perfil`). Nome na tela: "Cadastro de SA".
+- **Grava:** só `POST /api/sas/{id}/codigo` (e a prévia `/validar`). O resto da T14 (`PATCH`, preparar, verificar, NF do B2), COP, solicitação, reserva e ajuste: `403`.
+- **Consulta:** o mesmo que o Financeiro (§16.6).
+- **Painel:** grupo `CADASTRO_SA` com `SA_SEM_CODIGO` (o Admin também recebe): SAs `PENDENTE`/`PREPARADO` fora os da carga, itens no formato do `SA_SEM_PRECIFICADOR`; `nivel` `ALERTA`; `link` `/sa`.
+- **Sino:** `COP_FECHADO` (junto com o Estoque Itu) e `SA_AGUARDANDO_CODIGO` no corte em Itu que cria SA (`link` `/sa`).
 
 ## 17. Ainda não implementado
 

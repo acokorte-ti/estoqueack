@@ -193,7 +193,7 @@ def _fechar_sa(client, u, fab, sa_id: int, codigo: int) -> dict:
     hf = entrar(client, u["financeiro"])
     antes = client.patch(f"/api/sas/{sa_id}", json={"rs_kg": PRECO_KG}, headers=hf)
     assert antes.status_code == 400                     # PREÇO/KG só depois do código (Eduardo, 2026-12-02)
-    h = entrar(client, u["itu"])
+    h = entrar(client, u["sa"])
     v = client.post(f"/api/sas/{sa_id}/codigo/validar", json={"sa_codigo": codigo}, headers=h).json()
     conf = {o["codigo"]: JUST for o in v["ocorrencias"] if o["nivel"] == "CIENCIA"}
     r = client.post(f"/api/sas/{sa_id}/codigo", json={"sa_codigo": codigo, "confirmacoes": conf}, headers=h)

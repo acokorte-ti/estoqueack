@@ -25,6 +25,7 @@ USUARIOS = (  # login, nome, perfil, planta
     ("teste.rj", "Operacao Teste", "OPERACAO_RJ", "RJ"),
     ("teste.analise", "Analise Teste", "ANALISE", "ITU"),
     ("teste.financeiro", "Financeiro Teste", "FINANCEIRO", "ITU"),
+    ("teste.sa", "Cadastro Sa Teste", "CADASTRO_SA", "ITU"),
     ("teste.admin", "Admin Teste", "ADMIN", "ITU"),
 )
 

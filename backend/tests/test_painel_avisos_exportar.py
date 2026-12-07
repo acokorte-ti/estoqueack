@@ -57,7 +57,7 @@ def test_pendencias_por_perfil(amb):
     assert set(r["grupos"]) == {"ANALISE"}
     entrar(client, u["admin"])
     assert set(client.get("/api/painel/pendencias").json()["grupos"]) == {"ESTOQUE", "OPERACAO_RJ", "ANALISE",
-                                                                         "FINANCEIRO"}
+                                                                         "FINANCEIRO", "CADASTRO_SA"}
 
 
 def test_conciliacao_minima(amb):

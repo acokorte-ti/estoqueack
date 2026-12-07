@@ -2717,7 +2717,7 @@ export interface components {
             /** Nome */
             nome?: string | null;
             /** Perfil */
-            perfil?: ("ADMIN" | "ESTOQUE" | "OPERACAO_RJ" | "ANALISE" | "FINANCEIRO") | null;
+            perfil?: ("ADMIN" | "ESTOQUE" | "OPERACAO_RJ" | "ANALISE" | "FINANCEIRO" | "CADASTRO_SA") | null;
             /** Planta */
             planta?: ("ITU" | "RJ") | null;
             /**
@@ -2750,7 +2750,7 @@ export interface components {
              * Perfil
              * @enum {string}
              */
-            perfil: "ADMIN" | "ESTOQUE" | "OPERACAO_RJ" | "ANALISE" | "FINANCEIRO";
+            perfil: "ADMIN" | "ESTOQUE" | "OPERACAO_RJ" | "ANALISE" | "FINANCEIRO" | "CADASTRO_SA";
             /**
              * Planta
              * @default ITU

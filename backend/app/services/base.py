@@ -125,6 +125,7 @@ ESTOQUE_ITU = ("ESTOQUE",)
 OPERACAO_RJ = ("OPERACAO_RJ",)
 ANALISE = ("ANALISE",)
 FINANCEIRO = ("FINANCEIRO",)    # Bruna (spec v3.21): R$/kg do precificador no Cadastro de SA
+CADASTRO_SA = ("CADASTRO_SA",)  # Amanda (spec v3.27): código do SA no Cadastro de SA
 
 
 def so_rj_no_rio(usuario: Usuario) -> bool:

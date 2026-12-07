@@ -25,7 +25,7 @@ from app.domain.validacao import Nivel, Resultado
 from app.models import CopItem, CorteItu, ItemMP, Lote, SolicitacaoCorte, Usuario
 
 from . import auditoria, movimentos, ops, sas
-from .base import Previa, exigir_sem_pendencias, hoje, parametro
+from .base import CADASTRO_SA, Previa, exigir_sem_pendencias, hoje, notificar, parametro
 from .estoque import bitola, chave_lote, codigo_mega_do_lote
 from .fluxo import recalcular_solicitacao
 
@@ -286,6 +286,9 @@ def registrar(db: Session, cfg: Config, e: CorteItuEntrada, *, usuario: Usuario,
         sas.criar_linha(db, origem="CORTE_ITU", lote=lote, op=e.op, item_codigo=dados.item_codigo,
                         item_descricao=dados.item_descricao, cliente=dados.cliente, pedido=dados.pedido,
                         quantidade=e.pecas, peso_kg=consumo, corte_itu_id=c.id)
+        # Eduardo, 2026-12-07: só a Amanda grava o código do SA, então ela é avisada também do SA que nasce sem COP
+        notificar(db, perfis=CADASTRO_SA, tipo="SA_AGUARDANDO_CODIGO", link="/sa",
+                  texto=f"Corte em Itu da OP {e.op}: SA a fazer.")
     auditoria.registrar(db, "CORTE_ITU_REGISTRADO", usuario_id=usuario.id, entidade="corte_itu", entidade_id=c.id,
                         depois={"op": e.op, "lote": lote.codigo, "consumo_kg": consumo,
                                 "consumo_pelo_previsto": previa.extra["consumo_pelo_previsto"], "sobra_kg": e.sobra_kg,

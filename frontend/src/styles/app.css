@@ -446,6 +446,18 @@ tr.linha-aviso .validacao { margin: 0 0 var(--esp-2); font-size: var(--t-pequeno
 .cartao-faixa { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--esp-3); }
 .cartao-faixa .cartao-linha { flex: 1 1 0; width: auto; min-width: 0; }
 .cartao-faixa > .secundario { flex: none; }
+/* T09 "Em processo" (spec v3.28): o que falta passar para a produção fica em negrito e com borda escura; o que já passou, cinza */
+.cartao-compacto.pendente { border-color: var(--aco-preto); }
+.cartao-compacto.pendente.atrasado { border-left-color: var(--bloqueio); }
+.cartao-compacto.pendente .cartao-linha, .cartao-compacto.pendente .cartao-espera { color: var(--aco-preto); font-weight: 700; }
+.cartao-compacto.em-processo { background: var(--aviso-fundo); }
+.cartao-compacto.em-processo .cartao-op, .cartao-compacto.em-processo .cartao-linha-material, .cartao-compacto.em-processo .cartao-espera { color: var(--aco-grafite); font-weight: 400; }
+.marcar-processo { flex: none; min-height: var(--toque); white-space: nowrap; }
+.marcar-processo input[type="checkbox"] { width: 1.5rem; height: 1.5rem; accent-color: var(--sucesso); }
+@media (max-width: 900px) {
+  .cartao-faixa { flex-wrap: wrap; justify-content: space-between; }
+  .cartao-faixa .cartao-linha { flex-basis: 100%; }
+}
 .secao { margin-top: var(--esp-6); }
 .secao > h2 { margin-bottom: var(--esp-3); }
 .saldos { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--esp-4); margin-bottom: var(--esp-4); }

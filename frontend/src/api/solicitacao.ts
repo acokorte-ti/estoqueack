@@ -18,6 +18,8 @@ export interface SolicItem {
   situacao: SituacaoSolic; encerrada_saldo_pendente: boolean; motivo: string | null;
   dias_em_aberto: number | null; atraso: "NORMAL" | "ATENCAO" | "ATRASADO" | null;
   cops: { id: number; numero: number }[] | number[]; enviada_em: string | null;
+  /** T09 (v3.28): o RJ já passou para a produção. Campo novo, opcional. */
+  em_processo?: boolean;
   /** P26(1) opção A: OP que consome Itu + RJ (contrato F1 §1). Campo novo, opcional. */
   consumo_misto?: ConsumoMisto | null;
 }

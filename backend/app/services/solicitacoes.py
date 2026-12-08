@@ -367,6 +367,7 @@ def criar(db: Session, cfg: Config, e: SolicitacaoEntrada, *, enviar: bool, usua
 def _enviar(db: Session, sol: SolicitacaoCorte, usuario: Usuario) -> None:
     sol.situacao = "ENVIADA"
     sol.enviada_em = agora()
+    sol.em_processo_em = sol.em_processo_por_id = None      # lote trocado: o RJ passa de novo para a produção (T09)
     notificar(db, perfis=("OPERACAO_RJ",), tipo="SOLICITACAO_ENVIADA",
               texto=f"Nova solicitação de corte: OP {sol.op}, {sol.quantidade} peça(s), {material_texto(sol)}.",
               link=f"/fila-rj?solicitacao={sol.id}", exceto_id=usuario.id)
@@ -472,6 +473,23 @@ def material_insuficiente(db: Session, sol_id: int, observacao: str, *, usuario:
     return sol
 
 
+def marcar_em_processo(db: Session, sol_id: int, em_processo: bool, *, usuario: Usuario,
+                       ip: str | None) -> SolicitacaoCorte:
+    """T09 (Eduardo, 2026-12-08): o RJ marca o que já passou para a produção e pode desmarcar. É só um controle do
+    RJ: não muda a situação nem a reserva. A parcial já está em produção e não tem a caixa."""
+    sol = obter(db, sol_id, travar=True)
+    if sol.situacao != "ENVIADA":
+        raise ErroNegocio("Só uma solicitação enviada e ainda sem corte pode ser marcada ou desmarcada como em "
+                          "processo. Atualize a tela.")
+    if (sol.em_processo_em is not None) != em_processo:
+        sol.em_processo_em, sol.em_processo_por_id = (agora(), usuario.id) if em_processo else (None, None)
+        auditoria.registrar(db, "SOLICITACAO_EM_PROCESSO", usuario_id=usuario.id, entidade="solicitacao",
+                            entidade_id=sol.id, antes={"em_processo": not em_processo},
+                            depois={"em_processo": em_processo}, ip=ip)
+    db.commit()
+    return sol
+
+
 def validar_troca_lote(db: Session, cfg: Config, sol_id: int, lote_id: int) -> Previa:
     sol = obter(db, sol_id)
     e = entrada_de(sol, lote_id=lote_id)
@@ -535,6 +553,7 @@ def trocar_op(db: Session, sol_id: int, nova_op: int, justificativa: str, *, usu
         raise ErroNegocio(r.erros[0].mensagem)
     antes = {"op": sol.op, "item_codigo": sol.item_codigo, "cliente": sol.cliente}
     avisos = aplicar_op(db, sol, dados)
+    sol.em_processo_em = sol.em_processo_por_id = None      # a produção está com a OP antiga (T09)
     auditoria.registrar(db, "SOLICITACAO_OP_TROCADA", usuario_id=usuario.id, entidade="solicitacao",
                         entidade_id=sol.id, antes=antes, depois={"op": nova_op, "justificativa": j, "avisos": avisos},
                         ip=ip)
@@ -730,6 +749,7 @@ def resumo(db: Session, sol: SolicitacaoCorte) -> dict[str, Any]:
         "encerrada_saldo_pendente": sol.encerrada_saldo_pendente, "motivo": sol.motivo, "dias_em_aberto": dias,
         "atraso": faixa, "cops": cops,
         "enviada_em": sol.enviada_em.isoformat() if sol.enviada_em else None,
+        "em_processo": sol.em_processo_em is not None,
         "consumo_misto": marca_consumo_misto(db, sol.op) if sol.consumo_misto else None,
     }
 

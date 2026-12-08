@@ -81,9 +81,8 @@ def _rodar(pasta, *, limpar=False):
                              "2026-11-03", lambda op: op != 100700, date(2026, 11, 3))
         e, h = planilhas.ler_estoque_2026(pasta)
         pl = plano.montar(ctx, e, h, planilhas.ler_geral(pasta), planilhas.ler_corte(pasta), planilhas.ler_sa(pasta))
-        if limpar:
-            gravar.limpar(db)
-        gravar.gravar(db, pl, usuario_id=None, arquivos={})
+        em_processo = gravar.limpar(db) if limpar else None
+        gravar.gravar(db, pl, usuario_id=None, arquivos={}, em_processo=em_processo)
         conf = gravar.conferencia_banco(db)
         db.commit()
         return pl, conf
@@ -157,6 +156,24 @@ def test_fila_e_cortes_prontos_depois_da_carga(base, tmp_path):
     fila = base.get("/api/fila-rj").json()
     assert [f["op"] for f in fila] == [100664] and fila[0]["reserva_kg"] > 0
     assert base.get("/api/cops/cortes-prontos").json() == []          # o corte histórico já está no COP 600
+
+
+def test_recarga_mantem_o_em_processo_do_rj(base, tmp_path):
+    """T09 (spec v3.28): a marca não existe nas planilhas; a recarga repõe na mesma solicitação."""
+    from tests.conftest import preparar_admin
+    _planilhas(tmp_path)
+    _rodar(tmp_path)
+    h = preparar_admin(base)
+    s = base.get("/api/fila-rj").json()[0]
+    assert s["em_processo"] is False
+    _rodar(tmp_path, limpar=True)
+    s = base.get("/api/fila-rj").json()[0]
+    assert s["em_processo"] is False                                  # sem marca, continua pendente
+    r = base.post(f"/api/solicitacoes/{s['id']}/em-processo", json={"em_processo": True}, headers=h)
+    assert r.status_code == 200, r.text
+    _rodar(tmp_path, limpar=True)
+    assert [(f["op"], f["em_processo"]) for f in base.get("/api/fila-rj").json()] == [(100664, True)]
+
 
 def test_carga_nao_conta_como_excecao(base, tmp_path):
     from app.core.db import SessionLocal

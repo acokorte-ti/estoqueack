@@ -118,7 +118,8 @@ Ações (Estoque Itu):
 
 ## 3. T09 Fila RJ e T10 Registrar corte ✅
 
-- `GET /api/fila-rj` (Operação RJ e Estoque Itu): lista de itens no formato do §2, Enviadas e Parciais, por prazo.
+- `GET /api/fila-rj` (Operação RJ e Estoque Itu): lista de itens no formato do §2, Enviadas e Parciais, por prazo. O item traz `em_processo` (bool, v3.28).
+- `POST /api/solicitacoes/{id}/em-processo` `{ em_processo: true | false }` (Operação RJ; v3.28): marca ou desmarca; devolve o item do §2. Repetir o mesmo valor não dá erro. Só com a solicitação `ENVIADA`; senão, 400. Trocar lote e trocar OP voltam a `false`.
 - `POST /api/solicitacoes/{id}/material-insuficiente` `{ observacao }` (≥ 10, Operação RJ).
 - `POST /api/solicitacoes/{id}/corte/validar` e `POST /api/solicitacoes/{id}/corte` (Operação RJ):
 

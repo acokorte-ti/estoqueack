@@ -235,6 +235,16 @@ def material_insuficiente(sol_id: int, c: Observacao, request: Request, db: Sess
                                                      ip=deps.ip_cliente(request)))
 
 
+class EmProcesso(BaseModel):
+    em_processo: bool
+
+
+@router.post("/solicitacoes/{sol_id}/em-processo")
+def em_processo(sol_id: int, c: EmProcesso, request: Request, db: Session = Depends(get_db),
+                u: Usuario = Depends(RJ)) -> dict:
+    return svc.resumo(db, svc.marcar_em_processo(db, sol_id, c.em_processo, usuario=u, ip=deps.ip_cliente(request)))
+
+
 class LinhaCorte(BaseModel):
     lote_id: int
     pecas: int = Field(ge=0, le=100000)

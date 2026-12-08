@@ -96,6 +96,9 @@ class SolicitacaoCorte(Base):
     peso_real_encerrada_em: Mapped[datetime | None] = mapped_column(DataHora)
     peso_real_encerrada_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
     peso_real_justificativa: Mapped[str | None] = mapped_column(String(500))
+    # 0017 (T09, v3.28): "Em processo" = o RJ já passou para a produção; vazio = pendente
+    em_processo_em: Mapped[datetime | None] = mapped_column(DataHora)
+    em_processo_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
     motivo: Mapped[str | None] = mapped_column(String(500))      # material insuficiente / cancelamento / encerramento
     confirmacoes: Mapped[dict[str, Any] | None] = mapped_column(JsonDoc)
     enviada_em: Mapped[datetime | None] = mapped_column(DataHora)

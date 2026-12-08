@@ -137,9 +137,8 @@ def main(argv: list[str] | None = None) -> int:
             return 4
         u = db.scalar(select(Usuario).where(Usuario.login == a.usuario))
         try:
-            if a.limpar:
-                gravar.limpar(db)
-            resumo = gravar.gravar(db, pl, usuario_id=u.id if u else None,
+            em_processo = gravar.limpar(db) if a.limpar else None
+            resumo = gravar.gravar(db, pl, usuario_id=u.id if u else None, em_processo=em_processo,
                                    arquivos={n: str(a.pasta / n) for n in planilhas.arquivos(a.pasta)})
             db.flush()
             conf = gravar.conferencia_banco(db)

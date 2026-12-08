@@ -1831,6 +1831,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/solicitacoes/{sol_id}/em-processo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Em Processo */
+        post: operations["em_processo_api_solicitacoes__sol_id__em_processo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/solicitacoes/{sol_id}/encerrar": {
         parameters: {
             query?: never;
@@ -2316,6 +2333,11 @@ export interface components {
             rs_kg?: number | null;
             /** Sa Descricao */
             sa_descricao?: string | null;
+        };
+        /** EmProcesso */
+        EmProcesso: {
+            /** Em Processo */
+            em_processo: boolean;
         };
         /** EntradaCorpo */
         EntradaCorpo: {
@@ -6500,6 +6522,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    em_processo_api_solicitacoes__sol_id__em_processo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sol_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmProcesso"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

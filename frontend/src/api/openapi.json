@@ -1261,6 +1261,19 @@
         "title": "EdicaoSa",
         "type": "object"
       },
+      "EmProcesso": {
+        "properties": {
+          "em_processo": {
+            "title": "Em Processo",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "em_processo"
+        ],
+        "title": "EmProcesso",
+        "type": "object"
+      },
       "EntradaCorpo": {
         "properties": {
           "chave_nfe": {
@@ -10209,6 +10222,59 @@
           }
         },
         "summary": "Duplicar",
+        "tags": [
+          "solicitações"
+        ]
+      }
+    },
+    "/api/solicitacoes/{sol_id}/em-processo": {
+      "post": {
+        "operationId": "em_processo_api_solicitacoes__sol_id__em_processo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sol_id",
+            "required": true,
+            "schema": {
+              "title": "Sol Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmProcesso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Em Processo Api Solicitacoes  Sol Id  Em Processo Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Em Processo",
         "tags": [
           "solicitações"
         ]

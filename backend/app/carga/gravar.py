@@ -39,7 +39,26 @@ def base_vazia(db: Session) -> bool:
     return not db.scalar(select(func.count(Lote.id))) and not db.scalar(select(func.count(SolicitacaoCorte.id)))
 
 
-def limpar(db: Session) -> None:
+def _por_pedido(db: Session, *filtros: Any) -> dict[tuple, list[SolicitacaoCorte]]:
+    """Solicitações enviadas por OP + material + contêiner + peças (id e código do lote mudam a cada carga)."""
+    q = (select(SolicitacaoCorte, Liga.codigo, ItemMP.espessura, ItemMP.largura, ItemMP.diametro, Conteiner.codigo)
+         .join(Lote, SolicitacaoCorte.lote_id == Lote.id).join(ItemMP, Lote.item_mp_id == ItemMP.id)
+         .join(Liga, ItemMP.liga_id == Liga.id).outerjoin(Conteiner, Lote.conteiner_id == Conteiner.id)
+         .where(SolicitacaoCorte.situacao == "ENVIADA", *filtros).order_by(SolicitacaoCorte.id))
+    r: dict[tuple, list[SolicitacaoCorte]] = defaultdict(list)
+    for s, *material in db.execute(q):
+        r[(s.op, s.quantidade, *material)].append(s)
+    return r
+
+
+def limpar(db: Session) -> dict[tuple, list[tuple]]:
+    """Apaga os dados operacionais. Devolve as marcas "Em processo" da T09, que não existem nas planilhas, para
+    `gravar` repor nas mesmas solicitações."""
+    em_processo: dict[tuple, list[tuple]] = defaultdict(list)
+    for ch, sols in _por_pedido(db, SolicitacaoCorte.em_processo_em.is_not(None)).items():
+        for s in sols:
+            em_processo[ch].append((s.em_processo_em, s.em_processo_por_id))
+            db.expunge(s)                     # a carga reusa os ids depois do TRUNCATE
     if db.get_bind().dialect.name == "postgresql":
         # TRUNCATE não dispara o trigger de imutabilidade (que é por linha, em UPDATE/DELETE): é o único jeito de
         # zerar `movimento`. Só a carga faz isso, e só fora de produção ou com confirmação explícita.
@@ -51,13 +70,15 @@ def limpar(db: Session) -> None:
     db.execute(text("DELETE FROM liga WHERE nome LIKE '%(criada na carga)' AND id NOT IN "
                     "(SELECT liga_a_id FROM liga_equivalente UNION SELECT liga_b_id FROM liga_equivalente)"))
     db.flush()
+    return em_processo
 
 
 def _ts(d: date | None) -> datetime | None:
     return datetime.combine(d, time(12, 0), tzinfo=timezone.utc) if d else None
 
 
-def gravar(db: Session, pl: Plano, *, usuario_id: int | None, arquivos: dict[str, str]) -> dict[str, Any]:
+def gravar(db: Session, pl: Plano, *, usuario_id: int | None, arquivos: dict[str, str],
+           em_processo: dict[tuple, list[tuple]] | None = None) -> dict[str, Any]:
     bloqueios = [p for p in pl.pendencias if p.gravidade == "BLOQUEIA" and p.tipo in (
         "SEM_SALDO_MEGA", "SALDO_NEGATIVO", "SEM_KARDEX", "CORRECAO_NAO_APLICADA")]
     if bloqueios:
@@ -141,6 +162,11 @@ def gravar(db: Session, pl: Plano, *, usuario_id: int | None, arquivos: dict[str
         db.add(s)
         sols[id(sp)] = s
     db.flush()
+    if em_processo:                           # T09: repõe o "Em processo" que o RJ já tinha marcado
+        novas = _por_pedido(db)
+        for ch, marcas in em_processo.items():
+            for s, marca in zip(novas.get(ch, ()), marcas, strict=False):
+                s.em_processo_em, s.em_processo_por_id = marca
     for sp in pl.solicitacoes:
         for lp in sp.liberacoes:
             lib = LiberacaoCorte(solicitacao_id=sols[id(sp)].id, lote_id=lotes[id(lp.lote)].id, pecas=lp.pecas,

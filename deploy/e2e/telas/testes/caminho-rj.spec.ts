@@ -109,6 +109,20 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
   test("c. Cortes a fazer no RJ: Operação RJ registra o corte com o peso de balança", async ({ page }) => {
     await entrar(page, "rj");
     await irPeloMenu(page, "Cortes a fazer no RJ");
+
+    // "Em processo": marca, desmarca e marca de novo; a marca fica gravada (spec v3.28)
+    const caixa = page.getByRole("checkbox", { name: new RegExp(`^Em processo: OP ${OP_RJ}`) });
+    const cartao = page.getByRole("listitem").filter({ has: caixa });
+    for (const marcada of [true, false, true]) {
+      const gravou = page.waitForResponse((r) => r.url().endsWith("/em-processo") && r.ok());
+      await caixa.setChecked(marcada);
+      await gravou;
+      await expect(cartao).toHaveClass(marcada ? /em-processo/ : /pendente/);
+      await expect(caixa).toBeEnabled();
+    }
+    await page.reload();
+    await expect(caixa).toBeChecked();
+
     await page.getByRole("button", { name: new RegExp(`^OP ${OP_RJ}`) }).click();
     await page.getByRole("link", { name: "Registrar corte" }).click();
 

@@ -29,6 +29,8 @@ const inicioEspera = (s: SolicItem) => {
   const ref = s.enviada_em ?? s.data;
   return ref ? new Date(ref.length === 10 ? `${ref}T12:00:00` : ref).getTime() : Number.MAX_SAFE_INTEGER;
 };
+/** Já está com a produção: marcada pelo RJ ou com parte das peças cortada (a parcial não tem a caixa; v3.28). */
+const emProcesso = (s: SolicItem) => s.situacao === "CORTADA_PARCIAL" || !!s.em_processo;
 type Ordem = "ESPERA" | "PRAZO";
 const ORDEM_NOME: Record<Ordem, string> = { ESPERA: "há mais tempo esperando", PRAZO: "prazo" };
 /** "PRAZO" = ordem da API; "ESPERA" = há mais tempo esperando no topo (sort estável: empate fica na ordem de prazo). */
@@ -58,6 +60,7 @@ export default function FilaRj() {
       : fila.filter((s) => normalizar([s.op, s.cliente, s.lote.liga, s.lote.bitola, s.lote.conteiner, s.lote.codigo, material(s.lote)].filter(Boolean).join(" ")).includes(termo));
     return ordenar(achados, ordem);
   }, [fila, busca, ordem]);
+  const emProducao = visiveis.filter(emProcesso).length;
   const totalEstimado = useMemo(() => visiveis.reduce((t, s) => t + (estimado(s) ?? 0), 0), [visiveis]);
 
   const [impressao, setImpressao] = useState<Impressao>(null);
@@ -83,6 +86,24 @@ export default function FilaRj() {
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  const [gravando, setGravando] = useState<Set<number>>(() => new Set());
+  /** Marca ou desmarca na hora; se a API recusar, a lista volta ao que está gravado. */
+  async function marcarEmProcesso(s: SolicItem, valor: boolean) {
+    const por = (v: boolean) => setFila((f) => f && f.map((x) => (x.id === s.id ? { ...x, em_processo: v } : x)));
+    setErro("");
+    setGravando((g) => new Set(g).add(s.id));
+    por(valor);
+    try {
+      await api.post(`/solicitacoes/${s.id}/em-processo`, { em_processo: valor } satisfies Corpo<"EmProcesso">);
+    } catch (e) {
+      por(!valor);
+      await carregar();
+      setErro(`OP ${s.op}: ${e instanceof Error ? e.message : "não foi possível gravar o “Em processo”."}`);
+    } finally {
+      setGravando((g) => { const n = new Set(g); n.delete(s.id); return n; });
+    }
+  }
 
   return (
     <>
@@ -160,7 +181,7 @@ export default function FilaRj() {
               <option value="PRAZO">Prazo</option>
             </select>
           </label>
-          <span className="desc">{busca.trim() ? `${visiveis.length} de ${fila.length}` : `${fila.length}`} corte(s) · {kg(totalEstimado)} kg estimados</span>
+          <span className="desc">{busca.trim() ? `${visiveis.length} de ${fila.length}` : `${fila.length}`} corte(s) · <strong>{visiveis.length - emProducao} pendente(s)</strong> · {emProducao} em processo · {kg(totalEstimado)} kg estimados</span>
         </div>
       )}
       {!!fila?.length && (
@@ -181,7 +202,7 @@ export default function FilaRj() {
           const est = estimado(s);
           const espera = diasEsperando(s);
           return (
-            <li key={s.id} className={["cartao", "cartao-compacto", s.atraso === "ATRASADO" ? "atrasado" : "", destaque === s.id ? "destaque" : ""].join(" ")}>
+            <li key={s.id} className={["cartao", "cartao-compacto", emProcesso(s) ? "em-processo" : "pendente", s.atraso === "ATRASADO" ? "atrasado" : "", destaque === s.id ? "destaque" : ""].join(" ")}>
               <div className="cartao-faixa">
                 <button type="button" className="cartao-linha" aria-expanded={aberto} onClick={() => alternar(s.id)}>
                   <span className="cartao-op">OP {s.op}</span>
@@ -196,6 +217,13 @@ export default function FilaRj() {
                   </span>
                   <span className="cartao-linha-seta" aria-hidden="true">{aberto ? "▴" : "▾"}</span>
                 </button>
+                {s.situacao === "ENVIADA" && (corta ? (
+                  <label className="marcar marcar-processo">
+                    <input type="checkbox" checked={!!s.em_processo} disabled={gravando.has(s.id)} onChange={(e) => void marcarEmProcesso(s, e.target.checked)}
+                      aria-label={`Em processo: OP ${s.op}, ${material(s.lote)}`} />
+                    Em processo
+                  </label>
+                ) : s.em_processo && <span className="etiqueta">Em processo</span>)}
                 <button type="button" className="secundario pequeno" onClick={() => imprimir(s.op)} aria-label={`Imprimir a OP ${s.op}`}>
                   <Icone nome="imprimir" /> Imprimir OP
                 </button>

@@ -18,6 +18,7 @@ MATRIZ = [
     ("POST", "/api/solicitacoes/999/trocar-op", {ITU}, "T08 trocar OP"),
     ("GET", "/api/fila-rj", {ITU, RJ}, "T09 fila RJ (Itu só consulta)"),
     ("POST", "/api/solicitacoes/999/material-insuficiente", {RJ}, "T09 material insuficiente"),
+    ("POST", "/api/solicitacoes/999/em-processo", {RJ}, "T09 marcar em processo"),
     ("POST", "/api/solicitacoes/999/corte/validar", {RJ}, "T10 registrar corte"),
     ("GET", "/api/cops", {ITU, RJ, ANALISE, FIN, SA}, "T11 COP (consulta)"),
     ("POST", "/api/cops", {RJ}, "T11 novo COP"),

@@ -20,7 +20,7 @@ Chat COORDENAÇÃO (Claude Code). Atualizado 2026-12-02. **Para retomar (convers
 | 9b | Correção da auditoria de 06/11 | todas | ✅ feito (até `d339372`) |
 | 10 | Regras novas (spec v3.5–v3.13): paridade liga × bitola, 8 % RJ, consumo misto, peso real com bloqueio, regra do RETO, menu renomeado | TÉCNICO + FRONTEND | ✅ no ar (até `b0cf389`) |
 | 10b | Paridade conferida pelo Fabiano e respostas de 17–19/11 aplicadas | Eduardo + Fabiano | ✅ (spec v3.18–v3.20) |
-| 11 | Recargas conferidas (17/11, 19/11, 23/11, 25/11, 30/11 duas vezes, 01/12) | TÉCNICO + BANCO E TESTES | ✅ a última em 01/12 (reset para a apresentação à diretoria, planilhas de 30/11): 0 negativo, saldo = movimentos, 0 código Mega com diferença > 5 kg |
+| 11 | Recargas conferidas (17/11, 19/11, 23/11, 25/11, 30/11 duas vezes, 01/12, 08/12) | TÉCNICO + BANCO E TESTES | ✅ a última em 08/12 (planilhas de 08/12; 3 diferenças das planilhas nos itens 7 a 9 do arquivo de pendências): 0 negativo, saldo = movimentos, 0 código Mega com diferença > 5 kg |
 | 12 | Teste manual do Eduardo e ajustes pedidos por ele → conversa com cada usuário → aceite | Eduardo + todas | ⏳ apresentação à diretoria em 01/12; próximo: conversa com cada usuário pelo roteiro por pessoa (§5 item 5); falta a marca "OP dividida" e a parte de Itu na soma do consumo misto (R074(1)/R075(1)) e o fechamento mensal (espera a Inês) |
 | 12b | Proteções contra regressão: testes pelas telas (navegador) no CI e tipos da tela gerados do OpenAPI | BANCO E TESTES + FRONTEND + TÉCNICO | ⏳ em andamento (02/12, R15) |
 | 13 | Go/no-go → implantação pelo roteiro | Eduardo + COORDENAÇÃO | depois do 12 |

@@ -56,7 +56,7 @@ Entra: T03–T14, T15 mínima e aba RETO por origem (v3.4, 06/11), T16 mínima, 
 ## 5. Pendências do Eduardo
 
 1. Arquivo único `../carga/PENDENCIAS_USUARIOS_2026-11-30.txt` (6 itens: OPs 100891 e 101310, campos da NF, Inês, backup externo, usuária da Bruna).
-2. Criar os usuários reais (Fabiano, Matheus, Marcelo, Renato, Amanda, Bruna). Amanda: perfil Cadastro de SA (2026-12-07; sem esse usuário, só o Admin grava o código do SA).
+2. Usuários reais: criados, com os perfis conferidos em 2026-12-08 (Amanda Cadastro de SA, Bruna Financeiro, Fabiano Estoque Itu, Matheus Administrador, Marcelo Operação RJ). Falta criar o do Renato (Análise).
 3. Backup externo: bucket + 2 PARs na OCI (`docs/tecnico/05_backup_externo.md` §2, ≈ 15 min).
 4. Dono do inventário de RETO / RJ em Itu.
 5. Conversa com cada usuário pelo roteiro "Roteiro por pessoa: EstoqueACK" (Claude Docs, https://claude.ai/artifact/3vPBpNygdZFEhm1xAc45jc): etapas de cada um e lista do que confirmar; as respostas viram DECISOES + spec.

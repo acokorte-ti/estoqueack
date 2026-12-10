@@ -5869,7 +5869,7 @@
     },
     "/api/exportar/listagem-faturamento.xlsx": {
       "get": {
-        "description": "Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha \"Listagem para faturamento MOD\",\numa linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças\n(H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada pelo botão do COP na T14 (desde 2026-12-10, spec v3.30, não mais ao gravar).",
+        "description": "Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha \"Listagem para faturamento MOD\",\numa linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças\n(H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada pelo botão do COP na T14\n(desde 2026-12-10, spec v3.30; antes, ao gravar o PREÇO/KG).",
         "operationId": "listagem_faturamento_xlsx_api_exportar_listagem_faturamento_xlsx_get",
         "parameters": [
           {

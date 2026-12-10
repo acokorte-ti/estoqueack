@@ -145,7 +145,8 @@ def listagem_faturamento_xlsx(sa: int, db: Session = Depends(get_db),
                               u: Usuario = Depends(VER_SA)) -> StreamingResponse:
     """Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha "Listagem para faturamento MOD",
     uma linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças
-    (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada pelo botão do COP na T14 (desde 2026-12-10, spec v3.30, não mais ao gravar)."""
+    (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada pelo botão do COP na T14
+    (desde 2026-12-10, spec v3.30; antes, ao gravar o PREÇO/KG)."""
     import openpyxl
     from openpyxl.styles import Border, Font, Side
     linhas_sa, cop = sas.linhas_listagem(db, sas.obter(db, sa, usuario=u))

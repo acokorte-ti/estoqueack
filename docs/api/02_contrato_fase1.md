@@ -230,6 +230,7 @@ Vale quando `sobra_kg > 0` e `sobra_na_bitola: false` (sobra na bitola continua 
 - Vista por COP (2026-11-18): a T14 filtra com `cop=<número do COP>` e agrupa no frontend por `cop.numero` (linhas sem `cop` = corte em Itu / B2).
 - `POST /api/sas/preparar` `{ ids }` → Preparado.
 - `POST /api/sas/{id}/codigo/validar` e `POST /api/sas/{id}/codigo` `{ sa_codigo, confirmacoes }`: `SA_CODIGO_TROCADO` (CIENCIA) se diferente do sugerido. Fica *Aguardando Mega* e o sistema já tenta confirmar. **Quem pode (2026-12-07, spec v3.27):** só **Cadastro de SA** (a Amanda) e Admin; Estoque Itu e Análise: 403.
+- `GET /api/mega/sas?texto=` ("Buscar no Mega", 2026-12-10, spec v3.29; qualquer perfil logado, só leitura) → `{ itens: [{ codigo, descricao, data_cadastro, ativo, item_codigo }], limite: 50 }`. Lista os produtos do Mega com descrição "SA …" que contêm o `texto` (maiúscula e minúscula tanto faz; acento conta). Texto só com números é o código do item: os SAs daquele item vêm primeiro, depois os mais recentes (`data_cadastro` = `PRO_DT_INCLUSAO`, `YYYY-MM-DD` ou `null`). `item_codigo` = item lido do fim da descrição ("CÓD.3105", "CÓD. 3105", "COD.3105", "CÓD 3105", "- 3105"; `null` se não houver); `ativo: false` quando a descrição tem "INATIVO". Texto com menos de 2 caracteres → **400**. Mega fora do ar → **503** `{ detail, pode_digitar: true }`.
 - `POST /api/sas/verificar` `{ ids? }` ("Verificar no Mega agora") → `{ verificados, confirmados, falta_precificador, erro }` (`confirmados` = fechados agora; `falta_precificador` = achados no Mega que esperam o `rs_kg`).
 - `POST /api/sas/nf` `{ ids, numero, emitente?, data? }` (`emitente` só `FIO_CERTO`, padrão): NF só fiscal do caminho B2 (linhas `CORTE_ITU`). Desde 2026-11-18 [proposta, P44(a)]: 400 se alguma linha não está `CONFIRMADO` ou não tem `rs_kg` > 0.
 - 📋 F1.1: "Exportar pedidos selecionados" e "Exportar SAs novos para o Renato" (Excel, layout da planilha de SA).
@@ -276,6 +277,7 @@ Ocorrências: `NF_DUPLICADA`, `SEM_ITENS`, `LIGA_DESCONHECIDA#n`, `BITOLA_INCOMP
 - `POST /api/mega/sincronizar` (Estoque Itu, Análise, Admin) → `{ estoque: <sync>, sa: <sync> }`; `409` se já houver uma rodando. `<sync>` = `{ id, tipo: ESTOQUE|SA, gatilho: AGENDADA|MANUAL, situacao: OK|ERRO, iniciado_em, terminado_em, ultimo_lancamento, detalhes }`.
 - `GET /api/mega/sincronizacoes?limite=20` → `{ ultima_ok, itens[] }` (para "Mega atualizado em …").
 - `GET /api/mega/op/{n}`: também `pedido`, `cliente_codigo`, `tipo`, `estrutura[]` (R027).
+- `GET /api/mega/sas?texto=`: busca de SA no cadastro do Mega (§7, 2026-12-10).
 
 ## 11. T03 Painel com pendências ✅ (2026-11-04)
 

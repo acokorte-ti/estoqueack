@@ -3,6 +3,7 @@ exportações. As linhas nascem do COP fechado (caminhos A e B) e do corte em It
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.domain.formato import kg_br, pct_br
 from app.domain.validacao import Nivel, Resultado
 from app.integrations.mega import fabrica
+from app.integrations.mega.consultas import LIMITE_BUSCA_SA
 from app.models import CadastroSa, CopItem, Lote, NfTransferencia, SolicitacaoCorte, Usuario
 
 from . import auditoria
@@ -36,6 +38,39 @@ class Sugestao:
     icms: str | None
     ipi: str | None
     outros: list[int]
+
+
+_ITEM_COD = re.compile(r"C(?:[OÓ]D|ÓS)[^0-9]{0,3}(\d+)")
+_ITEM_FIM = re.compile(r"-\s*(\d+)\s*$")
+
+
+def item_da_descricao(descricao: str | None) -> int | None:
+    """Item da peça no fim da descrição do SA no Mega ("SA … - CÓD.3105", "CÓD. 3105", "COD.3105", "… - 3105")."""
+    d = (descricao or "").upper()
+    achados = _ITEM_COD.findall(d)
+    if achados:
+        return int(achados[-1])
+    m = _ITEM_FIM.search(d)
+    return int(m.group(1)) if m else None
+
+
+def buscar_no_mega(texto: str | None) -> dict[str, Any]:
+    """T14 "Buscar no Mega" (spec v3.29): SAs do cadastro de produtos do Mega cuja descrição contém o texto.
+    Texto só com números = código do item: os SAs daquele item primeiro; depois, os cadastrados mais recentes."""
+    t = (texto or "").strip()
+    if len(t) < 2:
+        raise ErroNegocio("Digite ao menos 2 letras ou números para buscar.")
+    numero = int(t) if t.isdigit() else None
+    itens = []
+    for s in fabrica.obter().buscar_sa(t):
+        item = item_da_descricao(s.descricao)
+        itens.append({"codigo": s.codigo, "descricao": s.descricao,
+                      "data_cadastro": s.data_cadastro.isoformat() if s.data_cadastro else None,
+                      "ativo": "INATIVO" not in (s.descricao or "").upper(), "item_codigo": item})
+    itens.sort(key=lambda i: (i["data_cadastro"] or "", i["codigo"]), reverse=True)   # mais recentes primeiro
+    if numero is not None:
+        itens.sort(key=lambda i: i["item_codigo"] != numero)                          # os do item na frente
+    return {"itens": itens[:LIMITE_BUSCA_SA], "limite": LIMITE_BUSCA_SA}
 
 
 def sa_da_estrutura(op: int | None) -> tuple[int, str | None] | None:

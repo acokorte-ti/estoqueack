@@ -195,6 +195,14 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     // Eduardo, 2026-12-07: a Amanda grava o código; o PREÇO/KG é só da Bruna
     await expect(cartao.getByRole("textbox", { name: /PREÇO\/KG/ })).toHaveCount(0);
     await expect(cartao.getByRole("textbox", { name: /Código do SA/ })).toHaveValue(String(SA_OP_RJ));
+    // v3.29 (Eduardo, 2026-12-10): "Buscar no Mega" lista os SAs já cadastrados da peça; "Usar" só preenche o campo
+    await cartao.getByRole("textbox", { name: /Código do SA/ }).fill("");
+    await cartao.getByRole("button", { name: `Buscar no Mega o SA da OP ${OP_RJ}` }).click();
+    const busca = page.getByRole("dialog", { name: `Buscar SA no Mega · OP ${OP_RJ}` });
+    await expect(busca.getByRole("listitem").filter({ hasText: String(SA_OP_RJ) })).toContainText("desta peça");
+    await busca.getByRole("button", { name: `Usar o SA ${SA_OP_RJ}` }).click();
+    await expect(busca).toHaveCount(0);
+    await expect(cartao.getByRole("textbox", { name: /Código do SA/ })).toHaveValue(String(SA_OP_RJ));
     await cartao.getByRole("button", { name: `Gravar o código do SA da OP ${OP_RJ}` }).click();
     await aviso(page, `Código ${SA_OP_RJ} gravado na OP ${OP_RJ}. Aguardando a confirmação no Mega.`);
     await expect(page.getByRole("article", { name: `OP ${OP_RJ}` }).getByText("Aguardando Mega", { exact: true })).toBeVisible();

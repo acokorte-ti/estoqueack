@@ -192,10 +192,33 @@ def codigos_com_movimento(n: int) -> str:
             f"WHERE m.FIL_IN_CODIGO = :filial AND m.MVT_DT_MOVIMENTO >= :desde AND m.PRO_IN_CODIGO IN ({binds})")
 
 
+# T14 "Buscar no Mega" (spec v3.29). Mapeado em 2026-12-10: 2.726 produtos com descrição "SA …", quase todos
+# terminando no item da peça, escrito de vários jeitos ("CÓD.3105" 2.675, "CÓD. 3105" 266, "CÓD 3105" 31,
+# "COD.3105" 23, "CÓD3105", "CÓD..", "CÓS.7002", "… - 71760"). O PRO_ST_DEFITEM varia (CO e PA), por isso o filtro
+# é pela descrição. :texto já vem em maiúsculas, com % e _ escapados; :padrao_item (só quando o texto é um número)
+# põe os SAs daquele item na frente.
+LIMITE_BUSCA_SA = 50
 BUSCAR_SA = f"""
 SELECT p.PRO_IN_CODIGO, p.PRO_ST_DESCRICAO, p.PRO_DT_INCLUSAO
   FROM {ESQUEMA}.EST_PRODUTOS p
- WHERE UPPER(p.PRO_ST_DESCRICAO) LIKE :texto
-   AND UPPER(p.PRO_ST_DESCRICAO) LIKE 'SA %'
- FETCH FIRST 50 ROWS ONLY
+ WHERE UPPER(p.PRO_ST_DESCRICAO) LIKE 'SA %'
+   AND UPPER(p.PRO_ST_DESCRICAO) LIKE :texto ESCAPE '\\'
+ ORDER BY CASE WHEN REGEXP_LIKE(UPPER(p.PRO_ST_DESCRICAO), :padrao_item) THEN 0 ELSE 1 END,
+          p.PRO_DT_INCLUSAO DESC NULLS LAST, p.PRO_IN_CODIGO DESC
+ FETCH FIRST {LIMITE_BUSCA_SA} ROWS ONLY
 """
+
+
+def like_contem(texto: str) -> str:
+    """'%TEXTO%' para o LIKE … ESCAPE '\\' (o % e o _ digitados valem como letra)."""
+    t = texto.strip().upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{t}%"
+
+
+def padrao_item_sa(texto: str) -> str | None:
+    """Expressão (Oracle e Python) do item da peça no fim da descrição do SA; None se o texto não for um número."""
+    t = texto.strip()
+    if not t.isdigit():
+        return None
+    n = str(int(t))
+    return rf"C([OÓ]D|ÓS)[^0-9]{{0,3}}0*{n}([^0-9]|$)|- *0*{n} *$"

@@ -8723,6 +8723,48 @@
         ]
       }
     },
+    "/api/mega/sas": {
+      "get": {
+        "description": "T14 \"Buscar no Mega\" (spec v3.29; contrato §7): SAs do cadastro de produtos do Mega pela descrição.",
+        "operationId": "buscar_sa_api_mega_sas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "texto",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Texto",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Buscar Sa",
+        "tags": [
+          "mega"
+        ]
+      }
+    },
     "/api/mega/sincronizacoes": {
       "get": {
         "description": "Histórico da sincronização (T03/T16: 'Mega atualizado em …').",

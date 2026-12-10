@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, data, kg, num, qs, reais, rsKg, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
+import { api, data, ErroApi, kg, num, qs, reais, rsKg, validacaoDoErro, type Corpo, type Validacao } from "../api/cliente";
 import { useSessao } from "../api/sessao";
 import Janela, { fecharJanela } from "../components/Janela";
 import Icone from "../components/Icone";
@@ -84,6 +84,7 @@ function CampoCodigo({ sa, pode, aoGravar, aoConferir }: {
   const [codigo, setCodigo] = useState(String(sa.sa_codigo ?? sa.sa_codigo_sugerido ?? ""));
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [busca, setBusca] = useState(false);
   const feito = informado(sa);
   const sugestao = !feito && codigo.trim() !== "" && (Number(codigo) === sa.sa_codigo || Number(codigo) === sa.sa_codigo_sugerido);
   const outros = sa.outros_codigos.length ? ` Outros já usados nesta peça: ${sa.outros_codigos.join(", ")}.` : "";
@@ -129,16 +130,107 @@ function CampoCodigo({ sa, pode, aoGravar, aoConferir }: {
       : sa.sa_novo ? "SA novo: a Amanda cadastra no Mega e digita o código aqui."
         : "Digite o código depois do cadastro no Mega.";
   return (
-    <form className={`campo-sa${feito ? "" : " vazio"}`} onSubmit={(e) => void gravar(e)}>
-      <label className="rotulo-campo" htmlFor={id}>Código do SA {sugestao && <span className="sugerido">sugerido</span>}</label>
-      <div className="campo-linha">
-        <input id={id} inputMode="numeric" value={codigo} placeholder="código"
-          onChange={(e) => { setCodigo(e.target.value); setErro(""); }} />
-        <button className="secundario pequeno" disabled={ocupado || !codigo.trim() || !mudou}
-          aria-label={`Gravar o código do SA da OP ${sa.op}`}>{ocupado ? "Gravando…" : "Gravar"}</button>
+    <>
+      <form className={`campo-sa${feito ? "" : " vazio"}`} onSubmit={(e) => void gravar(e)}>
+        <label className="rotulo-campo" htmlFor={id}>Código do SA {sugestao && <span className="sugerido">sugerido</span>}</label>
+        <div className="campo-linha">
+          <input id={id} inputMode="numeric" value={codigo} placeholder="código"
+            onChange={(e) => { setCodigo(e.target.value); setErro(""); }} />
+          <button className="secundario pequeno" disabled={ocupado || !codigo.trim() || !mudou}
+            aria-label={`Gravar o código do SA da OP ${sa.op}`}>{ocupado ? "Gravando…" : "Gravar"}</button>
+        </div>
+        {erro ? <span className="erro-campo" role="alert">{erro}</span> : <span className="dica">{dica}{outros}</span>}
+        <button type="button" className="link buscar-sa" onClick={() => setBusca(true)}
+          aria-label={`Buscar no Mega o SA da OP ${sa.op}`}><Icone nome="mega" />Buscar no Mega</button>
+      </form>
+      {busca && (
+        <JanelaBuscaSa sa={sa} aoFechar={() => setBusca(false)}
+          aoEscolher={(c) => { setCodigo(String(c)); setErro(""); setBusca(false); }} />
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ busca de SA no Mega (spec v3.29 T14) */
+
+interface SaMega { codigo: number; descricao: string; data_cadastro: string | null; ativo: boolean; item_codigo: number | null }
+interface BuscaMega { itens: SaMega[]; limite: number }
+
+/** "Buscar no Mega": SAs já cadastrados no Mega (contrato §7, GET /mega/sas). Abre buscando pelo código do item da OP;
+ *  os da peça vêm primeiro. "Usar" só preenche o campo: gravar continua com as mesmas conferências. */
+function BuscaSaMega({ sa, aoEscolher }: { sa: Sa; aoEscolher: (codigo: number) => void }) {
+  const inicial = sa.item_codigo ? String(sa.item_codigo) : "";
+  const [texto, setTexto] = useState(inicial);
+  const [res, setRes] = useState<(BuscaMega & { texto: string }) | null>(null);
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  const buscar = useCallback(async (t: string) => {
+    const q = t.trim();
+    setErro("");
+    if (q.length < 2) return setErro("Digite ao menos 2 letras ou números.");
+    setOcupado(true);
+    try {
+      setRes({ ...(await api.get<BuscaMega>(`/mega/sas${qs({ texto: q })}`)), texto: q });
+    } catch (err) {
+      setRes(null);
+      const msg = err instanceof Error ? err.message : "Não foi possível consultar o Mega.";
+      setErro(err instanceof ErroApi && err.status === 503 ? `${msg} Digite o código à mão.` : msg);
+    } finally {
+      setOcupado(false);
+    }
+  }, []);
+  useEffect(() => { if (inicial.length >= 2) void buscar(inicial); }, [buscar, inicial]);
+
+  return (
+    <div className="busca-sa">
+      <form className="linha-form" style={{ marginBottom: 0 }} onSubmit={(e) => { e.preventDefault(); void buscar(texto); }}>
+        <label>
+          <span className="rotulo">Código do item ou parte da descrição</span>
+          <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="ex.: 3105 ou 12,7X127" />
+        </label>
+        <button className="secundario" disabled={ocupado}>{ocupado ? "Buscando…" : "Buscar"}</button>
+      </form>
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      {res && !res.itens.length && <p className="dica">Nenhum SA no Mega com “{res.texto}”.</p>}
+      {res && !!res.itens.length && (
+        <ul className="busca-sa-lista" aria-label="SAs encontrados no Mega">
+          {res.itens.map((m) => (
+            <li key={m.codigo}>
+              <div className="busca-sa-dados">
+                <span className="busca-sa-titulo">
+                  <strong className="mono">{m.codigo}</strong>
+                  {sa.item_codigo != null && m.item_codigo === sa.item_codigo && <span className="etiqueta ok">desta peça</span>}
+                  {m.codigo === sa.sa_codigo_sugerido && <span className="sugerido">sugerido</span>}
+                  {!m.ativo && <span className="etiqueta ruim">inativo</span>}
+                </span>
+                <span className="desc">{m.descricao}</span>
+                <span className="dica">cadastrado em {data(m.data_cadastro)}</span>
+              </div>
+              <button type="button" className="secundario pequeno" onClick={() => aoEscolher(m.codigo)}
+                aria-label={`Usar o SA ${m.codigo}`}>Usar</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {res && res.itens.length >= res.limite && (
+        <p className="dica">Mostrando os {res.limite} primeiros. Para achar outro, busque com mais detalhe (ex.: a medida).</p>
+      )}
+    </div>
+  );
+}
+
+function JanelaBuscaSa({ sa, aoFechar, aoEscolher }: { sa: Sa; aoFechar: () => void; aoEscolher: (codigo: number) => void }) {
+  return (
+    <Janela titulo={`Buscar SA no Mega · OP ${sa.op}`} aoFechar={aoFechar} larga>
+      <div className="bloco-passo" style={{ gap: "var(--esp-4)" }}>
+        <p className="desc">{sa.item_codigo} · {sa.item_descricao}</p>
+        <BuscaSaMega sa={sa} aoEscolher={aoEscolher} />
+        <div className="botoes">
+          <button type="button" className="secundario" onClick={(e) => fecharJanela(e.currentTarget)}>Fechar</button>
+        </div>
       </div>
-      {erro ? <span className="erro-campo" role="alert">{erro}</span> : <span className="dica">{dica}{outros}</span>}
-    </form>
+    </Janela>
   );
 }
 
@@ -544,6 +636,7 @@ function JanelaCodigo({ sa, codigoInicial, validacaoInicial, aoFechar, aoGravar 
   const [conf, setConf] = useState<Confirmacoes>({});
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [busca, setBusca] = useState(false);
 
   async function conferir(e?: FormEvent) {
     e?.preventDefault();
@@ -593,6 +686,11 @@ function JanelaCodigo({ sa, codigoInicial, validacaoInicial, aoFechar, aoGravar 
           <button className="secundario" disabled={ocupado}>Conferir</button>
         </form>
         {!!sa.outros_codigos.length && <p className="dica">Outros códigos já usados nesta peça: {sa.outros_codigos.join(", ")}.</p>}
+        {busca ? (
+          <BuscaSaMega sa={sa} aoEscolher={(c) => { setCodigo(String(c)); setValidacao(null); setConf({}); setBusca(false); }} />
+        ) : (
+          <button type="button" className="link buscar-sa" onClick={() => setBusca(true)}><Icone nome="mega" />Buscar no Mega</button>
+        )}
         {validacao && (
           <PainelValidacao ocorrencias={validacao.ocorrencias} confirmacoes={conf} aoMudar={setConf} semOcorrencias="Código conferido no Mega." />
         )}

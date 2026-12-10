@@ -188,7 +188,8 @@ class OracleMegaGateway:
 
     def buscar_sa(self, texto: str) -> list[SemiAcabado]:
         return [SemiAcabado(int(c), d, dt.date() if dt else None)
-                for c, d, dt in self._consultar(consultas.BUSCAR_SA, texto=f"%{texto.upper()}%")]
+                for c, d, dt in self._consultar(consultas.BUSCAR_SA, texto=consultas.like_contem(texto),
+                                                padrao_item=consultas.padrao_item_sa(texto))]
 
     def situacao_sa(self, codigo: int, desde: date) -> SituacaoSa:
         linhas = self._consultar(consultas.SITUACAO_SA, codigo=codigo, desde=desde)
@@ -242,7 +243,8 @@ class MegaFalso:
         return list(self.estruturas.get(numero, []))
 
     def buscar_sa(self, texto):
-        return [s for s in self._sas if texto.upper() in s.descricao.upper()]
+        t = texto.strip().upper()
+        return [s for s in self._sas if s.descricao.upper().startswith("SA ") and t in s.descricao.upper()]
 
     def situacao_sa(self, codigo, desde):
         return self.situacoes_sa.get(codigo, SituacaoSa(codigo, False))

@@ -585,6 +585,16 @@ label.secundario:focus-within { outline: 2px solid var(--aco-preto); outline-off
 .campo-sa .campo-linha button { min-height: var(--toque); flex: none; }
 .campo-sa .valor-fixo { font: 600 1.0625rem var(--f-mono); color: var(--aco-preto); }
 .campo-sa .dica { font-size: var(--t-mini); line-height: 1.35; }
+/* T14 "Buscar no Mega" (spec v3.29): SAs já cadastrados no Mega, os da peça primeiro */
+.buscar-sa { justify-self: start; align-self: flex-start; }
+.busca-sa { display: grid; gap: var(--esp-3); }
+.busca-sa-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: min(55vh, 28rem); overflow-y: auto; }
+.busca-sa-lista li { display: flex; align-items: center; gap: var(--esp-3); padding: 8px 10px; border: 1px solid var(--aco-linha); border-radius: var(--raio); background: var(--branco); }
+.busca-sa-dados { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.busca-sa-dados .desc { overflow-wrap: anywhere; }
+.busca-sa-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.busca-sa-titulo .sugerido { margin-left: 0; }
+.busca-sa-lista li > button { flex: none; }
 .campo-sa .erro-campo { color: var(--bloqueio); font-size: var(--t-mini); font-weight: 600; }
 @media (max-width: 1200px) { .sa-campos { grid-template-columns: 1fr; } }
 

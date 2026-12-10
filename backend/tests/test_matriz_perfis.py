@@ -28,6 +28,7 @@ MATRIZ = [
     ("POST", "/api/cops/999/receber/validar", {ITU}, "T12 receber"),
     ("POST", "/api/cortes-itu/validar", {ITU}, "T13 corte em Itu"),
     ("GET", "/api/sas", {ITU, RJ, ANALISE, FIN, SA}, "T14 SA (consulta)"),
+    ("GET", "/api/mega/sas?texto=777", {ITU, RJ, ANALISE, FIN, SA}, "T14 buscar SA no Mega (só leitura)"),
     ("POST", "/api/sas/999/codigo/validar", {SA}, "T14 informar código (só a Amanda)"),
     ("POST", "/api/sas/999/codigo", {SA}, "T14 gravar código (só a Amanda)"),
     ("PATCH", "/api/sas/999", {ITU, FIN}, "T14 editar (Financeiro: só o PREÇO/KG; Itu: o resto)"),

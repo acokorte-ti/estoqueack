@@ -164,6 +164,7 @@ O SA é um produto em `EST_PRODUTOS` com descrição "SA … - CÓD.<item da pe�
 Até maio/2026 a compra (TPM 1) entrava direto na filial 3 (294 movimentos em 2026). Desde 25/03/2026, pela filial 13 (615). A confirmação aceita os dois: entrada TPM 1/76 nas filiais 3 ou 13, sem estorno, a partir da data do SA − 7 dias (`consultas.SITUACAO_SA`).
 
 - **Inativo:** não existe coluna de situação no produto. O Mega marca no texto ("… INATIVO"; só 3 de 2.997 SAs). O "39294 - INAT" é anotação da planilha; no Mega, o 39294 está sem a marca. SA inativo nunca é confirmado e pede justificativa (`SA_INATIVO_MEGA`).
+- **Busca de SA ("Buscar no Mega", T14, 2026-12-10):** 2.726 produtos com descrição "SA …"; o item da peça fica no fim da descrição, escrito de vários jeitos ("CÓD.3105" 2.675, "CÓD. 3105" 266, "CÓD 3105" 31, "COD.3105" 23, "CÓD3105", "CÓS.7002", "… - 71760"; 8 sem item). `PRO_ST_DEFITEM` varia (CO e PA), por isso o filtro é pela descrição. Consulta: `consultas.BUSCAR_SA` (os do item primeiro por `REGEXP_LIKE`, depois os mais recentes, até 50).
 - **NCM:** `EST_PRODUTOS.NCM_IN_CODIGO`, bate com a planilha.
 - **IPI:** `TRF_NCM.NCM_RE_ALIQIPI` (por NCM, em %). 82081000 = 5,2 % (planilha 0,052 ✓), 84669490 = 0 % ✓, 82089000 = 5,2 % no Mega × 0,08 na planilha (divergência para o Fabiano ver).
 - **ICMS:** não fica no produto (depende da operação/UF); continua vindo do histórico do item (planilha de SA e SAs confirmados).

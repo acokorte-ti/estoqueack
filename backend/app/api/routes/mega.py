@@ -1,6 +1,8 @@
 """Consultas ao Mega usadas pelas telas (somente leitura). Contrato: docs/api/01_contrato_api.md §5."""
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -12,8 +14,10 @@ from app.domain.medidas import interpretar
 from app.integrations.mega import fabrica
 from app.integrations.mega.consultas import SITUACOES_OP
 from app.models import SyncMega, Usuario
-from app.services import sync_mega
+from app.services import sas, sync_mega
+from app.services.base import ErroNegocio
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/mega", tags=["mega"])
 
 SITUACAO = SITUACOES_OP
@@ -39,6 +43,21 @@ def sincronizacoes(limite: int = 20, db: Session = Depends(get_db), _: Usuario =
     ult = sync_mega.ultima(db, "ESTOQUE")
     return {"ultima_ok": sync_mega.para_dict(ult) if ult else None,
             "itens": [sync_mega.para_dict(s) for s in db.scalars(q)]}
+
+
+@router.get("/sas")
+def buscar_sa(texto: str = "", _: Usuario = Depends(deps.usuario_liberado)):
+    """T14 "Buscar no Mega" (spec v3.29; contrato §7): SAs do cadastro de produtos do Mega pela descrição."""
+    try:
+        return sas.buscar_no_mega(texto)
+    except ErroNegocio:
+        raise
+    except fabrica.MegaIndisponivel as e:
+        return JSONResponse(status_code=503, content={"detail": f"Mega indisponível: {e}", "pode_digitar": True})
+    except Exception as e:  # noqa: BLE001 — Mega fora do ar não derruba a tela; o código continua digitado à mão
+        log.warning("Busca de SA no Mega falhou", exc_info=True)
+        return JSONResponse(status_code=503, content={"detail": f"Erro ao consultar o Mega ({type(e).__name__}).",
+                                                      "pode_digitar": True})
 
 
 @router.get("/op/{numero}")

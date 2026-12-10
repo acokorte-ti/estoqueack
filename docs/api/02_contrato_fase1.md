@@ -329,7 +329,7 @@ Respondem um arquivo `.xlsx` (download direto; `Content-Disposition: attachment`
 | T04 (agrupado por liga × bitola, 2026-11-11) | `GET /api/exportar/lotes-agrupado.xlsx` (colunas "Liga × bitola" e "Código(s) Itu") | os de `GET /api/lotes` |
 | T08 "Exportar" | `GET /api/exportar/solicitacoes.xlsx` | os de `GET /api/solicitacoes` |
 | T14 "Exportar pedidos selecionados" | `GET /api/exportar/sas.xlsx?ids=3&ids=4` | `ids`, ou os de `GET /api/sas` |
-| T14 ao gravar o PREÇO/KG (2026-12-02) | `GET /api/exportar/listagem-faturamento.xlsx?sa=3` (`listagem_faturamento_COP_<n>_<AAAAMMDD_HHMM>.xlsx`; sem COP, `..._OP_<op>_...`) | `sa`: o SA gravado; a listagem traz todos os SAs do COP dele. Mesmos perfis do `sas.xlsx`; SA que o perfil não vê dá 404 |
+| T14 "Baixar listagem para faturamento" (2026-12-02; botão do COP desde 2026-12-10, spec v3.30: gravar o PREÇO/KG não baixa mais) | `GET /api/exportar/listagem-faturamento.xlsx?sa=3` (`listagem_faturamento_COP_<n>_<AAAAMMDD_HHMM>.xlsx`; sem COP, `..._OP_<op>_...`) | `sa`: qualquer SA do COP; a listagem traz todos os SAs do COP dele. Mesmos perfis do `sas.xlsx`; SA que o perfil não vê dá 404 |
 
 O de SA sai no **layout da planilha de SA** (DATA, OP, CLIENTE, COD. ITEM, MATERIAL, DIMENSÃO, ORIGEM, QTDE, PESO, VALOR PRECIFICADOR, COD.MEGA SEMI ACAB., DESCRIÇÃO, NCM, ICMS, IPI, PEDIDO, NF) mais COP e situação. 📋 F1.1: "Exportar SAs novos para o Renato" com a marca de exportado.
 

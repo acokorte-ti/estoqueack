@@ -102,10 +102,12 @@ test.describe("Peça inteira do RJ pelas telas (i)", () => {
     await irPeloMenu(page, "Cadastro de SA");
     const cartao = page.getByRole("article", { name: `OP ${OP}` });
     await cartao.getByRole("textbox", { name: /PREÇO\/KG/ }).fill("12,50");
-    const baixou = page.waitForEvent("download");
+    // Bruna, 2026-12-10 (spec v3.30): gravar não baixa; a listagem sai pelo botão do topo do COP
     await cartao.getByRole("button", { name: `Gravar o PREÇO/KG da OP ${OP}` }).click();
-    expect((await baixou).suggestedFilename()).toMatch(/^listagem_faturamento_COP_\d+_\d{8}_\d{4}\.xlsx$/);
     await aviso(page, `PREÇO/KG gravado na OP ${OP}.`);
+    const baixou = page.waitForEvent("download");
+    await page.getByRole("button", { name: /^Baixar listagem para faturamento do COP \d+$/ }).click();
+    expect((await baixou).suggestedFilename()).toMatch(/^listagem_faturamento_COP_\d+_\d{8}_\d{4}\.xlsx$/);
     await semErroDeCampo(page);
   });
 

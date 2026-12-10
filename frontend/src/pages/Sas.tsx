@@ -245,7 +245,8 @@ function baixarListagem(saId: number) {
 }
 
 /** "PREÇO/KG" (Eduardo, 2026-12-02; era "R$/kg do precificador"): obrigatório para o SA fechar (2026-11-19); campo à vista
- * com o valor por peça. Ao gravar, baixa a listagem para faturamento do COP (.xlsx, colunas A–I da planilha MOD). */
+ * com o valor por peça. Gravar não baixa a listagem (Bruna, 2026-12-10, spec v3.30): ela baixa pelo botão do topo do COP;
+ * sem COP, pelo botão deste campo. */
 function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGravar: (msg: string) => void }) {
   const id = `sa-rs-${sa.id}`;
   const [valor, setValor] = useState(sa.rs_kg !== null ? String(sa.rs_kg).replace(".", ",") : "");
@@ -279,10 +280,9 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
     setOcupado(true);
     try {
       const r = await api.patch<Sa>(`/sas/${sa.id}`, { rs_kg: n } satisfies Corpo<"EdicaoSa">);
-      baixarListagem(sa.id);
-      aoGravar((r.situacao === "CONFIRMADO" && sa.situacao !== "CONFIRMADO"
+      aoGravar(r.situacao === "CONFIRMADO" && sa.situacao !== "CONFIRMADO"
         ? `PREÇO/KG gravado. SA ${r.sa_codigo ?? ""} da OP ${sa.op} fechado.`
-        : `PREÇO/KG gravado na OP ${sa.op}.`) + " Listagem para faturamento baixada.");
+        : `PREÇO/KG gravado na OP ${sa.op}.`);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível gravar o PREÇO/KG.");
     } finally {
@@ -306,6 +306,10 @@ function CampoPrecificador({ sa, pode, aoGravar }: { sa: Sa; pode: boolean; aoGr
             : "Opcional no histórico da carga."}
           {sa.exportado_renato_em && ` Já exportado para o Renato em ${data(sa.exportado_renato_em)}: a alteração avisa o Renato.`}
         </span>
+      )}
+      {!sa.cop && temRs(sa) && (
+        <button type="button" className="link" onClick={() => baixarListagem(sa.id)}
+          aria-label={`Baixar listagem para faturamento da OP ${sa.op}`}><Icone nome="baixar" />Baixar listagem para faturamento</button>
       )}
     </form>
   );
@@ -572,6 +576,14 @@ export default function Sas() {
                     <span className="desc">{n} OP(s)</span>
                     {g.cop && (
                       <div className="empurra">
+                        {/* Bruna, 2026-12-10 (spec v3.30): baixa quando terminar os preços, não a cada gravação */}
+                        {editaRs && comRs > 0 && (
+                          <button type="button" className="secundario pequeno" onClick={() => baixarListagem(g.itens.find(temRs)?.id ?? g.itens[0].id)}
+                            title={comRs < n ? `Falta o PREÇO/KG em ${n - comRs} OP(s): elas saem com o valor em branco.` : undefined}
+                            aria-label={`Baixar listagem para faturamento do ${g.titulo}`}>
+                            <Icone nome="baixar" />Baixar listagem para faturamento
+                          </button>
+                        )}
                         <Link className="secundario pequeno" to={`/cops/${g.cop.id}`}>Abrir COP<Icone nome="seta" /></Link>
                       </div>
                     )}

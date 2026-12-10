@@ -216,12 +216,20 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     await page.getByRole("dialog", { name: "Avisos" }).getByRole("button", { name: new RegExp(`SA ${SA_OP_RJ} da OP ${OP_RJ}.*falta o PREÇO/KG`) }).click();
     const cartao = page.getByRole("article", { name: `OP ${OP_RJ}` });
     await cartao.getByRole("textbox", { name: /PREÇO\/KG/ }).fill("12,50");
-    // Eduardo, 2026-12-02: gravar o PREÇO/KG baixa a listagem para faturamento do COP (.xlsx)
-    const baixou = page.waitForEvent("download");
+    // Bruna, 2026-12-10 (spec v3.30): gravar o PREÇO/KG não baixa mais; antes do 1º preço o botão do COP nem aparece
+    const botaoListagem = page.getByRole("button", { name: /^Baixar listagem para faturamento do COP \d+$/ });
+    await expect(botaoListagem).toHaveCount(0);
+    let baixouAoGravar = false;
+    page.on("download", () => { baixouAoGravar = true; });
     await cartao.getByRole("button", { name: `Gravar o PREÇO/KG da OP ${OP_RJ}` }).click();
-    expect((await baixou).suggestedFilename()).toMatch(/^listagem_faturamento_COP_\d+_\d{8}_\d{4}\.xlsx$/);
-    await aviso(page, `PREÇO/KG gravado na OP ${OP_RJ}. Listagem para faturamento baixada.`);
+    await aviso(page, `PREÇO/KG gravado na OP ${OP_RJ}.`);
     await expect(page.getByRole("article", { name: `OP ${OP_RJ}` }).getByRole("textbox", { name: /PREÇO\/KG/ })).toHaveValue("12,5");
+    expect(baixouAoGravar, "gravar o PREÇO/KG não baixa a listagem").toBe(false);
+    page.removeAllListeners("download");
+    // a listagem (.xlsx) sai pelo botão do topo do COP, quando a Bruna quiser
+    const baixou = page.waitForEvent("download");
+    await botaoListagem.click();
+    expect((await baixou).suggestedFilename()).toMatch(/^listagem_faturamento_COP_\d+_\d{8}_\d{4}\.xlsx$/);
     await semErroDeCampo(page);
   });
 

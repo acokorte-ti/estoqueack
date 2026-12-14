@@ -754,13 +754,14 @@
           "previsto_kg": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Peso previsto da OP; null ou 0 = sem previsto",
             "title": "Previsto Kg"
           },
           "sobra_diametro_mm": {

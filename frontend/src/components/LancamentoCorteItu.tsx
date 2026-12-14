@@ -110,7 +110,8 @@ export default function LancamentoCorteItu({ op, megaFora, lote, previsto = null
     if (!op || !lote || semConsumo) return null;
     return {
       op: op.numero, lote_id: lote.id, consumo_kg: consumoDigitado ? num(f.consumo) ?? null : null, sobra_kg: num(f.sobra) ?? 0, sobra_na_bitola: f.naBitola || redondo,
-      pecas: num(f.pecas) ?? null, peso_usado_kg: num(f.usado) ?? null, previsto_kg: previsto ?? null,
+      // lote RETO não tem previsto por peça: 0 ia como previsto e dava 422 "Confira o campo previsto_kg" (2026-12-14)
+      pecas: num(f.pecas) ?? null, peso_usado_kg: num(f.usado) ?? null, previsto_kg: previsto && previsto > 0 ? previsto : null,
       data_corte: f.data || null, observacao: f.obs.trim() || null, op_manual: megaFora ? { item_codigo: null, cliente: null } : null,
       consumo_misto: misto,
       sobra_espessura_mm: sobraFora && !redondo ? num(f.esp) ?? null : null,

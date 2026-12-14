@@ -42,7 +42,8 @@ class CorteItuCorpo(BaseModel):
     sobra_na_bitola: bool = True
     pecas: int | None = Field(None, ge=0)
     peso_usado_kg: float | None = Field(None, gt=0, description="Peso do material antes do corte (padrão: saldo)")
-    previsto_kg: float | None = Field(None, gt=0)
+    # 0 = sem previsto (lote RETO não tem previsto por peça; a tela mandava 0 e recebia 422, 2026-12-14)
+    previsto_kg: float | None = Field(None, ge=0, description="Peso previsto da OP; null ou 0 = sem previsto")
     data_corte: date | None = None
     observacao: str | None = Field(None, max_length=1000)
     op_manual: OpManual | None = None

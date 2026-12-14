@@ -2219,7 +2219,10 @@ export interface components {
              * @description Peso do material antes do corte (padrão: saldo)
              */
             peso_usado_kg?: number | null;
-            /** Previsto Kg */
+            /**
+             * Previsto Kg
+             * @description Peso previsto da OP; null ou 0 = sem previsto
+             */
             previsto_kg?: number | null;
             /**
              * Sobra Diametro Mm

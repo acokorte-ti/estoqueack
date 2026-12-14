@@ -29,13 +29,14 @@ def _corpo_da_tela(lote_id, **kw):
             "sobra_diametro_mm": None, "conferi_regra_reto": None, "confirmacoes": {}, **kw}
 
 
-def _lote_rj_em_itu() -> int:
+def _lote_rj_em_itu(reto: bool = False) -> int:
     from app.core.db import SessionLocal
     from app.models import ItemMP, Liga
     from app.services import movimentos as mov
     with SessionLocal() as db:
         h13 = db.query(Liga).filter_by(codigo="H13").one()
-        it = ItemMP(descricao="H13 Ø120", liga_id=h13.id, formato="REDONDO", diametro=120)
+        it = (ItemMP(descricao="H13 RETO", liga_id=h13.id, formato="RETO") if reto
+              else ItemMP(descricao="H13 Ø120", liga_id=h13.id, formato="REDONDO", diametro=120))
         db.add(it)
         db.flush()
         lote = mov.criar_lote(db, item=it, planta_fiscal="RJ", local_fisico="ITU", peso_inicial_kg=300)
@@ -57,6 +58,24 @@ def test_conferi_regra_reto_nulo_vale_como_nao_marcada(amb, origem):
     r = client.post("/api/cortes-itu", json=_corpo_da_tela(lote_id, confirmacoes=conf), headers=h)
     assert r.status_code == 201, r.text
     assert r.json()["consumo_kg"] == 50
+
+
+def test_reto_rj_em_itu_sem_previsto_por_peca_grava(amb):
+    """2026-12-14 (Pedir corte com RETO RJ em Itu): o RETO não tem previsto por peça e a tela mandava previsto_kg 0;
+    a API recusava com 422 "Confira o campo previsto_kg". 0 vale como sem previsto."""
+    client, u, _, _ = amb
+    lote_id = _lote_rj_em_itu(reto=True)
+    h = entrar(client, u["itu"])
+    corpo = _corpo_da_tela(lote_id, pecas=1, previsto_kg=0, consumo_kg=40, peso_usado_kg=45)
+    v = client.post("/api/cortes-itu/validar", json=corpo, headers=h)
+    assert v.status_code == 200, v.text
+    assert not v.json()["resultado"].get("previsto_kg")
+    conf = {o["codigo"]: "teste" for o in v.json()["ocorrencias"] if o["nivel"] != "ERRO"}
+    r = client.post("/api/cortes-itu", json={**corpo, "confirmacoes": conf}, headers=h)
+    assert r.status_code == 201, r.text
+    assert r.json()["consumo_kg"] == 40
+    # previsto negativo continua recusado
+    assert client.post("/api/cortes-itu/validar", json={**corpo, "previsto_kg": -1}, headers=h).status_code == 422
 
 
 def test_sobra_fora_da_bitola_com_caixa_nula_continua_exigindo_a_conferencia(amb):

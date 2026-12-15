@@ -753,3 +753,33 @@ label.secundario:focus-within { outline: 2px solid var(--aco-preto); outline-off
 .campo-sa > legend { padding: 0 4px; font-size: var(--t-pequeno); font-weight: 700; color: var(--aco-preto); }
 .aviso-busca { color: var(--ciencia); font-weight: 600; }
 .aviso-busca svg, .dica svg { width: 1em; height: 1em; vertical-align: -0.15em; }
+
+/* T19 Relatórios (2026-12-15): indicadores, barras de uma série só (um tom, comprimento ∝ kg), curva ABC */
+.abas-relatorio { margin-bottom: var(--esp-4); }
+.periodo-hoje { align-self: center; margin: 0; }
+.indicadores { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--esp-3); margin-bottom: var(--esp-5); }
+.indicador { background: var(--branco); border: 1px solid var(--aco-linha); border-radius: var(--raio-painel); padding: var(--esp-3) var(--esp-4); display: flex; flex-direction: column; gap: var(--esp-1); }
+.indicador-rotulo { color: var(--aco-medio); font-size: var(--t-pequeno); font-weight: 600; }
+.indicador-valor { color: var(--aco-preto); font-size: var(--t-grande); font-weight: 600; line-height: 1.2; }
+.indicador-detalhe { color: var(--aco-medio); font-size: var(--t-mini); line-height: 1.4; }
+.indicador-detalhe .link { min-height: 1.5rem; padding: 0 6px; font-size: var(--t-mini); margin-left: 2px; }
+.grade-relatorio { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: var(--esp-4); margin-bottom: var(--esp-4); }
+.bloco-relatorio { margin-bottom: var(--esp-4); }
+.grade-relatorio .bloco-relatorio { margin-bottom: 0; }
+.barras { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-2); }
+.barras li { display: grid; grid-template-columns: minmax(6rem, 11rem) 1fr auto auto; gap: var(--esp-3); align-items: center; font-size: var(--t-pequeno); }
+.barras-nome { overflow-wrap: anywhere; }
+.barras-kg, .barras-pct { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.barras-pct { min-width: 4.5em; color: var(--aco-medio); }
+.barras-trilho { display: block; height: 12px; background: var(--aco-claro); border-radius: 0 4px 4px 0; overflow: hidden; }
+.barras-trilho > span { display: block; height: 100%; background: var(--aco-grafite); border-radius: 0 4px 4px 0; }
+.celula-barra { min-width: 9rem; white-space: nowrap; font-family: var(--f-mono); font-size: var(--t-mini); }
+.celula-barra .barras-trilho { display: inline-block; width: 5rem; height: 10px; vertical-align: middle; margin-right: var(--esp-2); }
+.etiqueta-abc { display: inline-block; min-width: 1.75rem; padding: 1px 8px; border-radius: 999px; text-align: center; font-weight: 700; font-size: var(--t-mini); border: 1px solid var(--aco-borda-clara); }
+.etiqueta-abc.abc-A { background: var(--aco-preto); border-color: var(--aco-preto); color: var(--branco); }
+.etiqueta-abc.abc-B { background: var(--aco-claro); color: var(--aco-preto); }
+.etiqueta-abc.abc-C { background: var(--branco); color: var(--aco-medio); }
+.texto-longo { max-width: 28rem; font-size: var(--t-pequeno); }
+.ocorrencia-just { display: block; }
+.ocorrencia-just code { font-size: var(--t-mini); background: var(--aco-claro); padding: 0 4px; border-radius: 4px; }
+@media (max-width: 600px) { .barras li { grid-template-columns: 1fr auto auto; } .barras li .barras-trilho { grid-column: 1 / -1; grid-row: 2; } }

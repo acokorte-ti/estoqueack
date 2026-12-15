@@ -51,7 +51,8 @@ const GRUPOS: Grupo[] = [
     titulo: "Ferramentas",
     itens: [
       { para: "/calculadora", rotulo: "Calculadora de peso", icone: "balanca", pronto: true },
-      { para: "/relatorios", rotulo: "Relatórios", icone: "relatorio" },
+      // T19 (F1.1, 2026-12-15): todos os perfis; a Operação RJ vê só o RJ no Rio (a API trava)
+      { para: "/relatorios", rotulo: "Relatórios", icone: "relatorio", pronto: true },
     ],
   },
   {

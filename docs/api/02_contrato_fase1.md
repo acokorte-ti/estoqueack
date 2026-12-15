@@ -508,6 +508,18 @@ Campos novos opcionais: `fornecedor`, `serie`, `ncm`, `packing_list`, `di_duimp`
 - **Painel:** grupo `CADASTRO_SA` com `SA_SEM_CODIGO` (o Admin também recebe): SAs `PENDENTE`/`PREPARADO` fora os da carga, itens no formato do `SA_SEM_PRECIFICADOR`; `nivel` `ALERTA`; `link` `/sa`.
 - **Sino:** `COP_FECHADO` (junto com o Estoque Itu) e `SA_AGUARDANDO_CODIGO` no corte em Itu que cria SA (`link` `/sa`).
 
+## 16.10 T19 Relatórios, primeira parte (2026-12-15, spec v3.31; sem migração)
+
+Só leitura, todos os perfis (§4.1); a Operação RJ fica travada no RJ no Rio (o `estoque` enviado é ignorado). Filtros comuns: `estoque` (`ESTOQUE_MEGA`|`RJ_NO_RIO`|`RJ_EM_ITU`), `liga` ("contém"), `conteiner`. Período: `de`, `ate` (padrão: dia 1 do mês até hoje, Brasília) ou `dia` (de = até = dia; link do aviso `RESUMO_EXCECOES`). `de` depois de `ate`: `400`. Cada rota JSON tem a mesma com `.xlsx` (mesmos filtros; abas descritas na spec T19).
+
+- `GET /api/relatorios/resumo`: `estoque` {totais, por_estoque, por_tipo, por_liga}, `periodo` {saldo_inicial_kg, saldo_final_kg, entradas_kg, consumo_kg, perda_kg, ajustes_kg, sobra_reto_gerada_kg, movimentos, categorias}, `mais_consumidos` (10), `consumo_por_mes`, `aproveitamento_itu`, `real_previsto`, `limites`, `giro`, `excecoes`.
+- `GET /api/relatorios/estoque` (sem período): `totais` {kg, lotes, reservado_kg, disponivel_kg, reservado_pct, valor_rs, kg_sem_custo}, `por_estoque`, `por_tipo`, `por_liga` (com `por_estoque`), `maiores_linhas` (20). Cada parte: kg, pct, lotes, valor_rs.
+- `GET /api/relatorios/movimentacoes` (+ `categoria`, `op`, `pagina`, `por_pagina` ≤ 500): `saldo_inicial`/`saldo_final` {total_kg, por_estoque}, `entradas_kg`, `saidas_kg`, `liquido_kg`, `conferencia_kg` (tem de ser 0), `categorias` [{categoria, nome, movimentos, entrada_kg, saida_kg, liquido_kg, por_estoque}] e a lista paginada (`itens`, `total`; mais recente primeiro; `categoria` e `op` filtram só a lista). Categorias: `ABERTURA`, `ENTRADA`, `CORTE_RJ`, `TRANSFERENCIA`, `CONSUMO_OP`, `PERDA`, `SOBRA_RETO`, `AJUSTE`.
+- `GET /api/relatorios/consumo` (+ `agrupar` = `liga_bitola`|`liga`|`cliente`|`op`|`conteiner`): `total_kg`, `perda_kg`, `pecas`, `por_mes`, `itens` [{chave, nome, consumo_kg, corte_rj_kg, consumo_op_kg, perda_kg, perda_pct, pecas, cortes, ops, pct, pct_acumulado, classe A|B|C}].
+- `GET /api/relatorios/perdas`: `limites`, `aproveitamento_itu` {ligas, total} [{cortes, usado_kg, consumo_kg, sobra_kg, perda_kg, *_pct, acima_limite}], `real_previsto` {total (com `sem_pesagem_itu`), por_origem, por_liga, casos [{origem CORTE_RJ|CORTE_ITU, data, op, lote, previsto_kg, real_kg, diferenca_kg, diferenca_pct, limite_pct, situacao ACIMA|ABAIXO|OK}]}.
+- `GET /api/relatorios/giro` (+ `dias`, padrão `GIRO_DIAS`; sem período): `faixas`, `parado_kg`, `parado_pct`, `lotes_parados`, `parado_valor_rs`, `itens` (lotes parados, maior saldo primeiro, com `ultimo_movimento` e `dias_parado`).
+- `GET /api/relatorios/excecoes` (pela data do registro): `resumo` {TOLERANCIA, AJUSTE, ESTORNO, DIVERGENCIA, ajuste_kg}, `itens` (movimento + `tipo_excecao`, `ocorrencias` [{codigo, justificativa}]), `divergencias`.
+
 ## 17. Ainda não implementado
 
-📋 F1.1: tratamento da T16 (ver movimentos, ajustar, marcar como explicada), T19 Relatórios, T26, exportação para o Renato com marca, PDFs (romaneio do COP, ficha do lote). A **impressão da Fila RJ (T09)** usa `GET /api/fila-rj`; se faltar campo, o FUNCIONAL indica e eu acrescento.
+📋 F1.1: tratamento da T16 (ver movimentos, ajustar, marcar como explicada), T19 Relatórios (fechamento mensal do RJ, rastreio de OP e de contêiner, prazo de corte RJ, histórico da conciliação), T26, exportação para o Renato com marca, PDFs (romaneio do COP, ficha do lote). A **impressão da Fila RJ (T09)** usa `GET /api/fila-rj`; se faltar campo, o FUNCIONAL indica e eu acrescento.

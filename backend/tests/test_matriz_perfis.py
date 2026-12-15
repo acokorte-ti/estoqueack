@@ -43,6 +43,7 @@ MATRIZ = [
     ("POST", "/api/lotes/999/atribuir-origem", {ITU}, "T05 atribuir origem"),
     ("PATCH", "/api/parametros/TOLERANCIA_EXCESSO_PCT", set(), "T23 parâmetros (só Admin)"),
     ("POST", "/api/mega/sincronizar", {ITU, ANALISE}, "Sincronizar agora"),
+    ("GET", "/api/relatorios/resumo", {ITU, RJ, ANALISE, FIN, SA}, "T19 relatórios (todos; RJ só o RJ no Rio)"),
 ]
 
 

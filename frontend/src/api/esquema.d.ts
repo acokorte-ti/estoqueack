@@ -1591,6 +1591,227 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/relatorios/consumo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consumo */
+        get: operations["consumo_api_relatorios_consumo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/consumo.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consumo Xlsx */
+        get: operations["consumo_xlsx_api_relatorios_consumo_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/estoque": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estoque */
+        get: operations["estoque_api_relatorios_estoque_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/estoque.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estoque Xlsx */
+        get: operations["estoque_xlsx_api_relatorios_estoque_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/excecoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Excecoes */
+        get: operations["excecoes_api_relatorios_excecoes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/excecoes.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Excecoes Xlsx */
+        get: operations["excecoes_xlsx_api_relatorios_excecoes_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/giro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Giro */
+        get: operations["giro_api_relatorios_giro_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/giro.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Giro Xlsx */
+        get: operations["giro_xlsx_api_relatorios_giro_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/movimentacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Movimentacoes */
+        get: operations["movimentacoes_api_relatorios_movimentacoes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/movimentacoes.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Movimentacoes Xlsx */
+        get: operations["movimentacoes_xlsx_api_relatorios_movimentacoes_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/perdas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Perdas */
+        get: operations["perdas_api_relatorios_perdas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/perdas.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Perdas Xlsx */
+        get: operations["perdas_xlsx_api_relatorios_perdas_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relatorios/resumo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resumo */
+        get: operations["resumo_api_relatorios_resumo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sas": {
         parameters: {
             query?: never;
@@ -5991,6 +6212,481 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                };
+            };
+        };
+    };
+    consumo_api_relatorios_consumo_get: {
+        parameters: {
+            query?: {
+                agrupar?: "liga_bitola" | "liga" | "cliente" | "op" | "conteiner";
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consumo_xlsx_api_relatorios_consumo_xlsx_get: {
+        parameters: {
+            query?: {
+                agrupar?: "liga_bitola" | "liga" | "cliente" | "op" | "conteiner";
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estoque_api_relatorios_estoque_get: {
+        parameters: {
+            query?: {
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estoque_xlsx_api_relatorios_estoque_xlsx_get: {
+        parameters: {
+            query?: {
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    excecoes_api_relatorios_excecoes_get: {
+        parameters: {
+            query?: {
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    excecoes_xlsx_api_relatorios_excecoes_xlsx_get: {
+        parameters: {
+            query?: {
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    giro_api_relatorios_giro_get: {
+        parameters: {
+            query?: {
+                dias?: number | null;
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    giro_xlsx_api_relatorios_giro_xlsx_get: {
+        parameters: {
+            query?: {
+                dias?: number | null;
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    movimentacoes_api_relatorios_movimentacoes_get: {
+        parameters: {
+            query?: {
+                categoria?: ("ABERTURA" | "ENTRADA" | "CORTE_RJ" | "TRANSFERENCIA" | "CONSUMO_OP" | "PERDA" | "SOBRA_RETO" | "AJUSTE") | null;
+                op?: number | null;
+                pagina?: number;
+                por_pagina?: number;
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    movimentacoes_xlsx_api_relatorios_movimentacoes_xlsx_get: {
+        parameters: {
+            query?: {
+                categoria?: ("ABERTURA" | "ENTRADA" | "CORTE_RJ" | "TRANSFERENCIA" | "CONSUMO_OP" | "PERDA" | "SOBRA_RETO" | "AJUSTE") | null;
+                op?: number | null;
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    perdas_api_relatorios_perdas_get: {
+        parameters: {
+            query?: {
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    perdas_xlsx_api_relatorios_perdas_xlsx_get: {
+        parameters: {
+            query?: {
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resumo_api_relatorios_resumo_get: {
+        parameters: {
+            query?: {
+                estoque?: ("ESTOQUE_MEGA" | "RJ_NO_RIO" | "RJ_EM_ITU") | null;
+                liga?: string | null;
+                conteiner?: string | null;
+                de?: string | null;
+                ate?: string | null;
+                /** @description Atalho: de = até = dia (link do aviso de exceções) */
+                dia?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

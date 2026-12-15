@@ -27,6 +27,9 @@ interface Sa {
   sa_no_mega?: boolean;
   /** contrato §7 (spec v3.19): o SA só fecha com o precificador (o histórico da carga fica como veio) */
   precificador_obrigatorio?: boolean;
+  /** Bruna, 2026-12-15: lote sem origem (carga RJ em Itu/RETO) → o Estoque Itu informa o contêiner em "Atribuir origem" */
+  lote_codigo?: string | null;
+  lote_sem_origem?: boolean;
 }
 interface CopResumo { id: number; numero: number; situacao: string; qtd_itens: number; peso_total_kg: number }
 interface Lista { itens: Sa[]; total: number; cops_aguardando_sa: CopResumo[] }
@@ -457,7 +460,9 @@ export default function Sas() {
           <p className="sa-item">Item {s.item_codigo ?? "—"}{s.item_descricao ? ` · ${s.item_descricao}` : ""}</p>
           <dl className="sa-fatos">
             <div><dt>Material</dt><dd>{s.material} {s.dimensao}</dd></div>
-            <div><dt>Contêiner</dt><dd className="mono">{s.conteiner ?? "—"}</dd></div>
+            <div><dt>Contêiner</dt><dd className="mono">{s.conteiner ?? (s.lote_sem_origem && s.lote_codigo
+              ? <span className="aviso-busca" title="O lote veio da carga sem contêiner. O Estoque Itu informa no lote, em “Atribuir origem”, e o SA é preenchido.">não identificado · lote {s.lote_codigo}</span>
+              : "—")}</dd></div>
             <div><dt>Peso</dt><dd>{kg(s.peso_kg)} kg · {s.quantidade} pç</dd></div>
             <div><dt>Pedido</dt><dd>{s.pedido ?? "—"}</dd></div>
             <div><dt>Data</dt><dd>{data(s.data)}</dd></div>

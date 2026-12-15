@@ -121,12 +121,35 @@ def _dimensao(lote: Lote) -> str:
     return "RETO" if lote.item.formato == "RETO" else bitola(lote.item)
 
 
+def conteiner_do_lote(db: Session, lote: Lote) -> str | None:
+    """Contêiner do lote ou, se ele não tiver, do primeiro ancestral que tiver (o filho pode ter nascido antes de a
+    origem do pai ser atribuída). Lote da carga sem origem (RJ em Itu, RETO) fica sem contêiner até a T05."""
+    atual, vistos = lote, set()
+    while atual is not None and atual.id not in vistos:
+        if atual.conteiner is not None:
+            return atual.conteiner.codigo
+        vistos.add(atual.id)
+        atual = db.get(Lote, atual.lote_pai_id) if atual.lote_pai_id is not None else None
+    return None
+
+
+def preencher_conteiner(db: Session, lote: Lote, conteiner: str) -> int:
+    """T05 Atribuir origem: os SAs do lote que ainda estão sem contêiner passam a ter (Bruna, 2026-12-15: ela precisa
+    dele para achar o custo/kg). SA já exportado fica marcado como alterado."""
+    n = 0
+    for sa in db.scalars(select(CadastroSa).where(CadastroSa.lote_id == lote.id, CadastroSa.conteiner.is_(None))):
+        sa.conteiner = conteiner
+        _marcar_alteracao(db, sa)
+        n += 1
+    return n
+
+
 def criar_linha(db: Session, *, origem: str, lote: Lote, op: int, item_codigo: int | None, item_descricao: str | None,
                 cliente: str | None, pedido: str | None, quantidade: int | None, peso_kg: float,
                 solicitacao_id: int | None = None, cop_item_id: int | None = None,
                 corte_itu_id: int | None = None) -> CadastroSa:
     sug = sugerir(db, item_codigo, op=op)
-    raiz_ct = lote.conteiner.codigo if lote.conteiner else None
+    raiz_ct = conteiner_do_lote(db, lote)
     sa = CadastroSa(origem=origem, cop_item_id=cop_item_id, corte_itu_id=corte_itu_id, solicitacao_id=solicitacao_id,
                     lote_id=lote.id, data=agora().date(), op=op, item_codigo=item_codigo,
                     item_descricao=item_descricao, cliente=cliente, pedido=pedido, material=lote.item.liga.codigo,
@@ -560,6 +583,7 @@ def para_dict(db: Session, sa: CadastroSa) -> dict[str, Any]:
     cop = sa.cop_item.cop if sa.cop_item else None
     valor = valor_precificador(db, sa)
     sug = sugerir(db, sa.item_codigo, exceto_id=sa.id) if sa.situacao != "CONFIRMADO" else None
+    lote = db.get(Lote, sa.lote_id) if sa.lote_id is not None else None
     return {
         "id": sa.id, "origem": sa.origem, "situacao": sa.situacao, "data": sa.data.isoformat(), "op": sa.op,
         "cliente": sa.cliente, "item_codigo": sa.item_codigo, "item_descricao": sa.item_descricao, "pedido": sa.pedido,
@@ -571,6 +595,9 @@ def para_dict(db: Session, sa: CadastroSa) -> dict[str, Any]:
         "ipi": sa.ipi, "nf": {"numero": sa.nf.numero, "emitente": sa.nf.emitente} if sa.nf else None,
         "cop": {"id": cop.id, "numero": cop.numero, "situacao": cop.situacao} if cop else None,
         "solicitacao_id": sa.solicitacao_id, "lote_id": sa.lote_id,
+        # sem contêiner porque o lote não tem origem: o Estoque Itu informa em "Atribuir origem" (T05) no lote
+        "lote_codigo": lote.codigo if lote else None,
+        "lote_sem_origem": bool(lote is not None and not lote.origem_identificada and sa.conteiner is None),
         "exportado_renato_em": sa.exportado_renato_em.isoformat() if sa.exportado_renato_em else None,
         "alterado_apos_exportar": sa.alterado_apos_exportar,
         "atrasado": atrasado(db, sa),

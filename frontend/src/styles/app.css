@@ -454,9 +454,14 @@ tr.linha-aviso .validacao { margin: 0 0 var(--esp-2); font-size: var(--t-pequeno
 .cartao-compacto.em-processo .cartao-op, .cartao-compacto.em-processo .cartao-linha-material, .cartao-compacto.em-processo .cartao-espera { color: var(--aco-grafite); font-weight: 400; }
 .marcar-processo { flex: none; min-height: var(--toque); white-space: nowrap; }
 .marcar-processo input[type="checkbox"] { width: 1.5rem; height: 1.5rem; accent-color: var(--sucesso); }
+/* T09 "Imprimir selecionadas" (2026-12-15): caixa à esquerda da linha; no celular desce para junto dos botões, com texto */
+.marcar-imprimir { flex: none; min-height: var(--toque); white-space: nowrap; }
+.marcar-imprimir input[type="checkbox"] { width: 1.5rem; height: 1.5rem; }
+.marcar-imprimir .so-estreito { display: none; }
 @media (max-width: 900px) {
   .cartao-faixa { flex-wrap: wrap; justify-content: space-between; }
-  .cartao-faixa .cartao-linha { flex-basis: 100%; }
+  .cartao-faixa .cartao-linha { flex-basis: 100%; order: -1; }
+  .marcar-imprimir .so-estreito { display: inline; }
 }
 .secao { margin-top: var(--esp-6); }
 .secao > h2 { margin-bottom: var(--esp-3); }

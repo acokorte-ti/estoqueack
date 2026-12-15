@@ -15,7 +15,7 @@ from app.domain.validacao import Nivel
 from app.models import (Conteiner, CopItem, Destinacao, EntradaNf, EntradaNfItem, ItemMP, LiberacaoCorte, Liga, Lote,
                         Movimento, SolicitacaoCorte, Usuario)
 
-from . import anexos, auditoria, estoque, movimentos
+from . import anexos, auditoria, estoque, movimentos, sas
 from .base import ErroNegocio, NaoEncontrado, Previa, exigir_sem_pendencias, hoje, so_rj_no_rio
 from .fluxo import recalcular_solicitacao
 
@@ -346,8 +346,9 @@ def atribuir_origem(db: Session, lote_id: int, conteiner: str, lote_pai_id: int 
             raise ErroNegocio("O lote não pode ser pai dele mesmo.")
         lote.lote_pai_id = pai.id
     lote.conteiner_id, lote.origem_identificada = ct.id, True
+    n_sas = sas.preencher_conteiner(db, lote, ct.codigo)
     auditoria.registrar(db, "ORIGEM_ATRIBUIDA", usuario_id=usuario.id, entidade="lote", entidade_id=lote.id,
                         antes=antes, depois={"conteiner": ct.codigo, "lote_pai_id": lote_pai_id,
-                                             "justificativa": justificativa.strip()}, ip=ip)
+                                             "justificativa": justificativa.strip(), "sas_preenchidos": n_sas}, ip=ip)
     db.commit()
     return lote

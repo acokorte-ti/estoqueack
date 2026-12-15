@@ -123,6 +123,19 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     await page.reload();
     await expect(caixa).toBeChecked();
 
+    // "Imprimir selecionadas" (2026-12-15): só a OP marcada vai para a folha, com o saldo do lote no cabeçalho
+    const imprimirSel = page.getByRole("button", { name: /^Imprimir selecionadas/ });
+    await expect(imprimirSel).toBeDisabled();
+    await page.getByRole("checkbox", { name: new RegExp(`^Selecionar a OP ${OP_RJ},`) }).check();
+    await expect(imprimirSel).toHaveText(/Imprimir selecionadas \(1\)/);
+    await page.evaluate(() => { window.print = () => undefined; });
+    await imprimirSel.click();
+    const titulo = page.locator(".lista-corte-titulo");
+    await expect(titulo).toContainText(`Lista de corte · RJ · OP ${OP_RJ}`);
+    await expect(titulo).toContainText(`Saldo em estoque:`);
+    await expect(titulo).toContainText(`${kgBr(estado.pesoEntrada)} kg`);
+    await expect(page.locator(".lista-corte tbody tr")).toHaveCount(2);   // a OP marcada + a linha do total
+
     await page.getByRole("button", { name: new RegExp(`^OP ${OP_RJ}`) }).click();
     await page.getByRole("link", { name: "Registrar corte" }).click();
 

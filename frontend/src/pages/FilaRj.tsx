@@ -35,8 +35,23 @@ type Ordem = "ESPERA" | "PRAZO";
 const ORDEM_NOME: Record<Ordem, string> = { ESPERA: "há mais tempo esperando", PRAZO: "prazo" };
 /** "PRAZO" = ordem da API; "ESPERA" = há mais tempo esperando no topo (sort estável: empate fica na ordem de prazo). */
 const ordenar = (lista: SolicItem[], ordem: Ordem) => (ordem === "PRAZO" ? lista : [...lista].sort((a, b) => inicioEspera(a) - inicioEspera(b)));
-/** O que vai para o papel (spec v3.25 T09): a lista inteira, uma OP (todas as partes dela) ou, no Ctrl+P, o que está na tela. */
-type Impressao = null | "TODAS" | number;
+/** O que vai para o papel (spec v3.25 T09): a lista inteira, uma OP (todas as partes dela), as marcadas
+ *  ("Imprimir selecionadas", 2026-12-15) ou, no Ctrl+P, o que está na tela. */
+type Impressao = null | "TODAS" | "SELECIONADAS" | number;
+/** Título da folha: a OP impressa sozinha ou as OPs marcadas (muitas viram só a contagem). */
+const opsDoTitulo = (impressao: Impressao, impressas: SolicItem[]) => {
+  if (typeof impressao === "number") return ` · OP ${impressao}`;
+  if (impressao !== "SELECIONADAS") return "";
+  const ops = [...new Set(impressas.map((s) => s.op))];
+  return ops.length === 1 ? ` · OP ${ops[0]}` : ops.length <= 6 ? ` · OPs ${ops.join(", ")}` : ` · ${ops.length} OPs selecionadas`;
+};
+/** Saldo em estoque de cada lote da folha, sem repetir (2026-12-15); no cabeçalho só quando são poucos. */
+const SALDOS_NO_CABECALHO = 3;
+const saldosDaFolha = (impressas: SolicItem[]) => {
+  const vistos = new Map<number, SolicItem["lote"]>();
+  for (const s of impressas) if (s.lote.saldo_kg !== undefined && !vistos.has(s.lote.id)) vistos.set(s.lote.id, s.lote);
+  return [...vistos.values()];
+};
 
 /** T09 Fila RJ: o que o Marcelo tem para cortar, por prazo. Cartões grandes para tablet/celular. */
 export default function FilaRj() {
@@ -69,11 +84,17 @@ export default function FilaRj() {
     window.addEventListener("afterprint", fim);
     return () => window.removeEventListener("afterprint", fim);
   }, []);
+  // OPs marcadas para "Imprimir selecionadas" (por solicitação; some sozinha da conta quando sai da fila)
+  const [selecao, setSelecao] = useState<Set<number>>(() => new Set());
+  const alternarSelecao = (id: number) => setSelecao((a) => { const n = new Set(a); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const selecionadas = useMemo(() => (fila ?? []).filter((s) => selecao.has(s.id)), [fila, selecao]);
   /** Monta a folha antes de abrir a impressão (o navegador imprime o que estiver na tela naquele instante). */
-  const imprimir = (alvo: "TODAS" | number) => { flushSync(() => setImpressao(alvo)); window.print(); };
+  const imprimir = (alvo: "TODAS" | "SELECIONADAS" | number) => { flushSync(() => setImpressao(alvo)); window.print(); };
   const impressas = useMemo(() => (!fila ? [] : impressao === "TODAS" ? ordenar(fila, ordem)
-    : impressao !== null ? ordenar(fila.filter((s) => s.op === impressao), ordem) : visiveis), [fila, impressao, ordem, visiveis]);
+    : impressao === "SELECIONADAS" ? ordenar(selecionadas, ordem)
+    : impressao !== null ? ordenar(fila.filter((s) => s.op === impressao), ordem) : visiveis), [fila, impressao, ordem, visiveis, selecionadas]);
   const totalImpresso = useMemo(() => impressas.reduce((t, s) => t + (estimado(s) ?? 0), 0), [impressas]);
+  const saldosImpressos = useMemo(() => saldosDaFolha(impressas), [impressas]);
 
   const carregar = useCallback(async () => {
     try {
@@ -127,8 +148,11 @@ export default function FilaRj() {
             <thead>
               <tr className="lista-corte-titulo">
                 <th colSpan={10}>
-                  <strong>Lista de corte · RJ{typeof impressao === "number" ? ` · OP ${impressao}` : ""}</strong> · {new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                  <strong>Lista de corte · RJ{opsDoTitulo(impressao, impressas)}</strong> · {new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                   {" "}· {impressas.length} item(ns) · {kg(totalImpresso)} kg estimados · por {ORDEM_NOME[ordem]}{impressao === null && busca.trim() ? ` · pesquisa “${busca.trim()}”` : ""}
+                  {saldosImpressos.length > 0 && saldosImpressos.length <= SALDOS_NO_CABECALHO && (
+                    <><br />Saldo em estoque: {saldosImpressos.map((l) => `${material(l)}${l.conteiner ? ` · ${l.conteiner}` : ""}: ${kg(l.saldo_kg ?? 0)} kg`).join("; ")}</>
+                  )}
                 </th>
               </tr>
               <tr className="lista-corte-colunas">
@@ -142,7 +166,7 @@ export default function FilaRj() {
                 return (
                   <tr key={s.id}>
                     <td className="sem-quebra"><strong>{s.op}</strong></td>
-                    <td><strong>{material(s.lote)}</strong><br />{s.lote.conteiner ?? "—"}</td>
+                    <td><strong>{material(s.lote)}</strong><br />{s.lote.conteiner ?? "—"}{s.lote.saldo_kg !== undefined && <><br />saldo {kg(s.lote.saldo_kg)} kg</>}</td>
                     <td><strong>{s.instrucao ?? `${s.quantidade} peça(s)`}</strong>{s.instrucao_processo && <><br />{s.instrucao_processo}</>}{s.modo === "TRAZER_INTEIRA" && <><br />(peça inteira)</>}</td>
                     <td>{s.pecas_cortadas ? `faltam ${s.quantidade - s.pecas_cortadas} de ${s.quantidade}` : s.quantidade}</td>
                     <td className="num sem-quebra">{est === null ? "—" : kg(est)}</td>
@@ -187,7 +211,12 @@ export default function FilaRj() {
       {!!fila?.length && (
         <div className="barra-acoes nao-imprimir">
           <button className="secundario" onClick={() => imprimir("TODAS")}><Icone nome="imprimir" /> Imprimir lista completa</button>
-          {busca.trim() && <span className="desc">Imprime os {fila.length} cortes, sem a pesquisa.</span>}
+          <button className="secundario" disabled={!selecionadas.length} onClick={() => imprimir("SELECIONADAS")}
+            title={selecionadas.length ? undefined : "Marque as OPs na caixa ao lado de cada uma"}>
+            <Icone nome="imprimir" /> Imprimir selecionadas{selecionadas.length ? ` (${selecionadas.length})` : ""}
+          </button>
+          {!!selecionadas.length && <button type="button" className="link" onClick={() => setSelecao(new Set())}>Limpar seleção</button>}
+          {busca.trim() && <span className="desc">A lista completa imprime os {fila.length} cortes, sem a pesquisa.</span>}
         </div>
       )}
       {fila && !!fila.length && !visiveis.length && (
@@ -204,6 +233,11 @@ export default function FilaRj() {
           return (
             <li key={s.id} className={["cartao", "cartao-compacto", emProcesso(s) ? "em-processo" : "pendente", s.atraso === "ATRASADO" ? "atrasado" : "", destaque === s.id ? "destaque" : ""].join(" ")}>
               <div className="cartao-faixa">
+                <label className="marcar marcar-imprimir" title="Selecionar para imprimir">
+                  <input type="checkbox" checked={selecao.has(s.id)} onChange={() => alternarSelecao(s.id)}
+                    aria-label={`Selecionar a OP ${s.op}, ${material(s.lote)}, para imprimir`} />
+                  <span className="so-estreito">Selecionar</span>
+                </label>
                 <button type="button" className="cartao-linha" aria-expanded={aberto} onClick={() => alternar(s.id)}>
                   <span className="cartao-op">OP {s.op}</span>
                   <span className="cartao-linha-material">{material(s.lote)}</span>
@@ -236,6 +270,7 @@ export default function FilaRj() {
                     <div><dt>Material</dt><dd>{material(s.lote)}</dd></div>
                     <div><dt>Contêiner</dt><dd>{s.lote.conteiner ?? "—"}</dd></div>
                     <div><dt>Lote</dt><dd>{s.lote.codigo}</dd></div>
+                    {s.lote.saldo_kg !== undefined && <div><dt>Saldo do lote</dt><dd>{kg(s.lote.saldo_kg)} kg</dd></div>}
                     <div><dt>Modo</dt><dd>{MODO_NOME[s.modo]}</dd></div>
                     <div><dt>Peças</dt><dd>{pecas}</dd></div>
                     <div><dt>Peso estimado</dt><dd>{est === null ? "—" : `${kg(est)} kg`}{s.pecas_cortadas > 0 && s.peso_previsto_kg !== null && <span className="desc"> (das que faltam; {kg(s.peso_previsto_kg)} kg no total)</span>}</dd></div>

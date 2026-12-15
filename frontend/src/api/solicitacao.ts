@@ -7,7 +7,11 @@ export type SituacaoSolic =
 
 export type Modo = "CORTAR_RJ" | "TRAZER_INTEIRA";
 
-export interface LoteResumo { id: number; codigo: string; liga: string; bitola: string; conteiner: string | null; estoque: string }
+export interface LoteResumo {
+  id: number; codigo: string; liga: string; bitola: string; conteiner: string | null; estoque: string;
+  /** 2026-12-15: saldo em estoque do lote (lista de corte do RJ). Campo novo, opcional. */
+  saldo_kg?: number;
+}
 
 export interface SolicItem {
   id: number; numero: string; data: string; op: number; item_codigo: number | null; item_descricao: string | null;

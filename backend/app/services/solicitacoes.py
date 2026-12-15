@@ -741,7 +741,9 @@ def resumo(db: Session, sol: SolicitacaoCorte) -> dict[str, Any]:
         "pedido": sol.pedido, "op_confirmada_mega": sol.op_confirmada_mega,
         "lote": {"id": lote.id, "codigo": lote.codigo, "liga": lote.item.liga.codigo, "bitola": bitola(lote.item),
                  "conteiner": lote.conteiner.codigo if lote.conteiner else None,
-                 "estoque": BALDE.get((lote.planta_fiscal, lote.local_fisico))},
+                 "estoque": BALDE.get((lote.planta_fiscal, lote.local_fisico)),
+                 # 2026-12-15: saldo em estoque do lote no cabeçalho da lista de corte do RJ
+                 "saldo_kg": round(float(lote.saldo_kg), 3)},
         "modo": sol.modo, "quantidade": sol.quantidade, "pecas_cortadas": sum(l.pecas for l in libs),
         "peso_previsto_kg": sol.peso_previsto_kg, "peso_real_kg": round(sum(l.peso_real_kg for l in libs), 3) or None,
         "reserva_kg": movimentos.reserva_da_solicitacao(sol), "prazo": sol.prazo.isoformat() if sol.prazo else None,

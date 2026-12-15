@@ -19,7 +19,7 @@ type Aba = (typeof ABAS)[number]["id"];
 
 const ESTOQUES = ["ESTOQUE_MEGA", "RJ_NO_RIO", "RJ_EM_ITU"];
 const CATEGORIAS: Record<string, string> = {
-  ABERTURA: "Abertura (carga)", ENTRADA: "Entradas (NF e Mega)", CORTE_RJ: "Corte no RJ (peça cortada)",
+  ABERTURA: "Abertura e acertos da carga", ENTRADA: "Entradas (NF e Mega)", CORTE_RJ: "Corte no RJ (peça cortada)",
   TRANSFERENCIA: "Peça inteira do RJ para Itu", CONSUMO_OP: "Consumo em OP em Itu", PERDA: "Perda de corte e sucata",
   SOBRA_RETO: "Sobra e RETO", AJUSTE: "Ajustes e origem atribuída",
 };

@@ -17,7 +17,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.models import (Conteiner, Cop, CopItem, CorteItu, DivergenciaRecebimento, ItemMP, LiberacaoCorte, Liga, Lote,
@@ -31,7 +31,7 @@ ESTOQUES = tuple(svc_estoque.BALDE.values())            # ESTOQUE_MEGA, RJ_NO_RI
 EPS = 0.0005
 
 CATEGORIAS: dict[str, str] = {
-    "ABERTURA": "Abertura (carga)",
+    "ABERTURA": "Abertura e acertos da carga",
     "ENTRADA": "Entradas (NF e Mega)",
     "CORTE_RJ": "Corte no RJ (peça cortada)",
     "TRANSFERENCIA": "Peça inteira do RJ para Itu",
@@ -116,8 +116,9 @@ def _r(v: float) -> float:
 
 # ---------------- movimentos do período ----------------
 
-def categoria(tipo: str, trazer_inteira: bool = False) -> str:
-    if tipo == "SALDO_INICIAL":
+def categoria(tipo: str, trazer_inteira: bool = False, da_carga: bool = False) -> str:
+    # o ajuste que a carga faz para bater o saldo das planilhas é abertura, não ajuste de inventário de verdade
+    if tipo == "SALDO_INICIAL" or (da_carga and tipo == "AJUSTE_INVENTARIO"):
         return "ABERTURA"
     if tipo == "ENTRADA":
         return "ENTRADA"
@@ -142,19 +143,20 @@ def linhas_movimento(db: Session, f: dict[str, Any], de: date, ate: date, *, con
     q = q.where(_no_periodo(de, ate) if cond is None else cond)
     linhas = db.execute(q).all()
     orig_ids = {m.estorno_de_id for m, *_ in linhas if m.estorno_de_id}
-    originais = {i: (t, p) for i, t, p in db.execute(
-        select(Movimento.id, Movimento.tipo, Movimento.pecas).where(Movimento.id.in_(orig_ids)))} if orig_ids else {}
+    originais = {i: (t, p, o is not None) for i, t, p, o in db.execute(
+        select(Movimento.id, Movimento.tipo, Movimento.pecas, Movimento.origem_ref)
+        .where(Movimento.id.in_(orig_ids)))} if orig_ids else {}
     inteiras = set(db.scalars(select(SolicitacaoCorte.id).where(SolicitacaoCorte.modo == "TRAZER_INTEIRA")))
     out = []
     for m, lote, item, liga, conteiner, usuario in linhas:
-        tipo_base, pecas = m.tipo, m.pecas
+        tipo_base, pecas, carga_base = m.tipo, m.pecas, m.origem_ref is not None
         if m.tipo == "ESTORNO" and m.estorno_de_id in originais:
-            tipo_base, pecas_orig = originais[m.estorno_de_id]
+            tipo_base, pecas_orig, carga_base = originais[m.estorno_de_id]
             pecas = -pecas_orig if pecas_orig else None
         out.append({
             "id": m.id, "data": data_fato(m).isoformat(), "registrado_em": _utc(m.criado_em).isoformat(),
             "tipo": m.tipo, "tipo_descricao": svc_estoque.TIPO_MOV_DESCRICAO.get(m.tipo, m.tipo),
-            "categoria": categoria(tipo_base, m.solicitacao_id in inteiras), "kg": _r(m.kg), "pecas": pecas,
+            "categoria": categoria(tipo_base, m.solicitacao_id in inteiras, carga_base), "kg": _r(m.kg), "pecas": pecas,
             "op": m.op, "cop": m.cop_numero, "sa": m.sa_codigo, "documento": m.documento,
             "justificativa": m.justificativa, "confirmacoes": m.confirmacoes or None, "usuario": usuario,
             "lote_id": lote.id, "lote": lote.codigo, "lote_tipo": lote.tipo,
@@ -433,12 +435,19 @@ def posicao(db: Session, f: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# não mexem no material: acerto de saldo (inclusive o da carga), estorno e origem atribuída
+NAO_CONTA_NO_GIRO = ("AJUSTE_INVENTARIO", "ESTORNO", "ATRIBUIR_ORIGEM")
+
+
 def _ultimo_movimento(db: Session) -> dict[int, date]:
+    """Data (do fato) do último movimento físico de cada lote; sem nenhum, a do último movimento qualquer."""
+    d = func.coalesce(Movimento.data_referencia, func.date(Movimento.criado_em))
+    fisico = func.max(case((Movimento.tipo.not_in(NAO_CONTA_NO_GIRO), d)))
     out = {}
-    for lote_id, d in db.execute(select(Movimento.lote_id, func.max(func.coalesce(
-            Movimento.data_referencia, func.date(Movimento.criado_em)))).group_by(Movimento.lote_id)):
-        if d is not None:
-            out[lote_id] = date.fromisoformat(d[:10]) if isinstance(d, str) else d
+    for lote_id, f, qualquer in db.execute(select(Movimento.lote_id, fisico, func.max(d)).group_by(Movimento.lote_id)):
+        v = f if f is not None else qualquer
+        if v is not None:
+            out[lote_id] = date.fromisoformat(v[:10]) if isinstance(v, str) else v
     return out
 
 

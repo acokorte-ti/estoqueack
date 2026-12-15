@@ -141,8 +141,9 @@ def test_movimentacoes_categorias_saldos_e_conferencia(amb):
     assert cat["CONSUMO_OP"]["saida_kg"] == 450
     assert cat["PERDA"]["liquido_kg"] == -5
     assert (cat["SOBRA_RETO"]["entrada_kg"], cat["SOBRA_RETO"]["liquido_kg"]) == (40, 0)
-    # ajuste de 01/12 02:00 UTC é 30/11 em Brasília: entra em novembro
-    assert cat["AJUSTE"]["liquido_kg"] == -60 and cat["AJUSTE"]["movimentos"] == 2
+    # ajuste de 01/12 02:00 UTC é 30/11 em Brasília: entra em novembro; o ajuste da carga é abertura
+    assert cat["AJUSTE"]["liquido_kg"] == -10 and cat["AJUSTE"]["movimentos"] == 1
+    assert cat["ABERTURA"]["liquido_kg"] == -50 and cat["ABERTURA"]["movimentos"] == 1
     assert r["total"] == 11
     assert r["itens"][0]["data"] == "2025-11-30"            # mais recente primeiro
     # filtro só da lista
@@ -217,7 +218,8 @@ def test_giro_lotes_parados(amb):
     r = _get(client, "/api/relatorios/giro?dias=180")
     assert (r["total_kg"], r["lotes"]) == (1015, 5)
     assert (r["parado_kg"], r["lotes_parados"]) == (985, 4)
-    assert r["itens"][0]["saldo_kg"] == 750 and r["itens"][0]["ultimo_movimento"] == "2025-11-20"
+    # o estorno de 20/11 e o ajuste da carga não contam como movimento
+    assert r["itens"][0]["saldo_kg"] == 750 and r["itens"][0]["ultimo_movimento"] == "2025-11-06"
     d = next(x for x in r["itens"] if x["liga"] == "D2")
     assert (d["custo_kg"], d["valor_rs"]) == (20.0, 3800.0)
     fx = {x["faixa"]: x for x in r["faixas"]}

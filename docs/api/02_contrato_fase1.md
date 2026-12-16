@@ -209,7 +209,7 @@ Vale quando `sobra_kg > 0` e `sobra_na_bitola: false` (sobra na bitola continua 
 
 ## 7. T14 SA ✅ (Estoque Itu altera os dados; Cadastro de SA grava o código; Financeiro grava o `rs_kg`; Operação RJ e Análise consultam; §16.9)
 
-- `GET /api/sas?situacao=&origem=&op=&cop=&nao_exportados=`: sem filtro, traz os não confirmados. A resposta tem `cops_aguardando_sa[]` (para o topo da tela) e `itens[]`:
+- `GET /api/sas?situacao=&origem=&op=&cop=&nao_exportados=&de=&ate=`: `de`/`ate` (AAAA-MM-DD, 2026-12-16, aba Confirmados) filtram pela `data` do SA, inclusive; também em `/api/exportar/sas.xlsx`. Sem filtro, traz os não confirmados. A resposta tem `cops_aguardando_sa[]` (para o topo da tela) e `itens[]`:
 
 ```json
 { "id": 3, "origem": "COP", "situacao": "PENDENTE", "data": "2026-11-03", "op": 100592, "cliente": "...",
@@ -329,6 +329,7 @@ Respondem um arquivo `.xlsx` (download direto; `Content-Disposition: attachment`
 | T04 (agrupado por liga × bitola, 2026-11-11) | `GET /api/exportar/lotes-agrupado.xlsx` (colunas "Liga × bitola" e "Código(s) Itu") | os de `GET /api/lotes` |
 | T08 "Exportar" | `GET /api/exportar/solicitacoes.xlsx` | os de `GET /api/solicitacoes` |
 | T14 "Exportar pedidos selecionados" | `GET /api/exportar/sas.xlsx?ids=3&ids=4` | `ids`, ou os de `GET /api/sas` |
+| T14 "Exportar para Excel" da aba Confirmados (2026-12-16, spec v3.33) | `GET /api/exportar/listagem-faturamento.xlsx?situacao=CONFIRMADO&de=2026-12-15&ate=2026-12-15` (`listagem_faturamento_<AAAAMMDD>_...xlsx`; período `<de>_a_<ate>`; com `cop`, `COP_<n>`) | Sem `sa`: as OPs do filtro (`situacao`, padrão CONFIRMADO; `origem`, `cop`, `op`, `de`, `ate`), por data e COP, no layout da listagem; com `sa`, como antes |
 | T14 "Baixar listagem para faturamento" (2026-12-02; botão do COP desde 2026-12-10, spec v3.30: gravar o PREÇO/KG não baixa mais) | `GET /api/exportar/listagem-faturamento.xlsx?sa=3` (`listagem_faturamento_COP_<n>_<AAAAMMDD_HHMM>.xlsx`; sem COP, `..._OP_<op>_...`) | `sa`: qualquer SA do COP; a listagem traz todos os SAs do COP dele. Mesmos perfis do `sas.xlsx`; SA que o perfil não vê dá 404 |
 
 O de SA sai no **layout da planilha de SA** (DATA, OP, CLIENTE, COD. ITEM, MATERIAL, DIMENSÃO, ORIGEM, QTDE, PESO, VALOR PRECIFICADOR, COD.MEGA SEMI ACAB., DESCRIÇÃO, NCM, ICMS, IPI, PEDIDO, NF) mais COP e situação. 📋 F1.1: "Exportar SAs novos para o Renato" com a marca de exportado.

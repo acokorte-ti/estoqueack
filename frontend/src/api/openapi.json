@@ -5870,16 +5870,115 @@
     },
     "/api/exportar/listagem-faturamento.xlsx": {
       "get": {
-        "description": "Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha \"Listagem para faturamento MOD\",\numa linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças\n(H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada pelo botão do COP na T14\n(desde 2026-12-10, spec v3.30; antes, ao gravar o PREÇO/KG).",
+        "description": "Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha \"Listagem para faturamento MOD\".\nCom `sa`: uma linha por OP do COP do SA (corte em Itu sem COP: só a OP), pelo botão do COP na T14 (desde\n2026-12-10, spec v3.30). Sem `sa` (2026-12-16, \"Exportar para Excel\" da aba Confirmados): todas as OPs do filtro\nda tela (situação, origem, COP, OP e data do SA de/até), por data e COP. vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷\npeças (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças.",
         "operationId": "listagem_faturamento_xlsx_api_exportar_listagem_faturamento_xlsx_get",
         "parameters": [
           {
             "in": "query",
             "name": "sa",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Sa",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sa"
+            }
+          },
+          {
+            "in": "query",
+            "name": "situacao",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Situacao",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origem",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Origem",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cop",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cop"
+            }
+          },
+          {
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Op"
+            }
+          },
+          {
+            "in": "query",
+            "name": "de",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "De"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ate"
             }
           }
         ],
@@ -6722,6 +6821,40 @@
               "default": false,
               "title": "Nao Exportados",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "de",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "De"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ate"
             }
           }
         ],
@@ -11005,6 +11138,7 @@
     },
     "/api/sas": {
       "get": {
+        "description": "`de`/`ate` (2026-12-16): pela data do SA (a \"Data\" do cartão), inclusive.",
         "operationId": "listar_sas_api_sas_get",
         "parameters": [
           {
@@ -11084,6 +11218,40 @@
               "default": false,
               "title": "Nao Exportados",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "de",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "De"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ate"
             }
           },
           {

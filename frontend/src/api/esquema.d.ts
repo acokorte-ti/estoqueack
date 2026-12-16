@@ -912,10 +912,11 @@ export interface paths {
         };
         /**
          * Listagem Faturamento Xlsx
-         * @description Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha "Listagem para faturamento MOD",
-         *     uma linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças
-         *     (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada pelo botão do COP na T14
-         *     (desde 2026-12-10, spec v3.30; antes, ao gravar o PREÇO/KG).
+         * @description Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha "Listagem para faturamento MOD".
+         *     Com `sa`: uma linha por OP do COP do SA (corte em Itu sem COP: só a OP), pelo botão do COP na T14 (desde
+         *     2026-12-10, spec v3.30). Sem `sa` (2026-12-16, "Exportar para Excel" da aba Confirmados): todas as OPs do filtro
+         *     da tela (situação, origem, COP, OP e data do SA de/até), por data e COP. vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷
+         *     peças (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças.
          */
         get: operations["listagem_faturamento_xlsx_api_exportar_listagem_faturamento_xlsx_get"];
         put?: never;
@@ -1819,7 +1820,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listar Sas */
+        /**
+         * Listar Sas
+         * @description `de`/`ate` (2026-12-16): pela data do SA (a "Data" do cartão), inclusive.
+         */
         get: operations["listar_sas_api_sas_get"];
         put?: never;
         post?: never;
@@ -4869,8 +4873,14 @@ export interface operations {
     };
     listagem_faturamento_xlsx_api_exportar_listagem_faturamento_xlsx_get: {
         parameters: {
-            query: {
-                sa: number;
+            query?: {
+                sa?: number | null;
+                situacao?: string[];
+                origem?: string[];
+                cop?: number | null;
+                op?: number | null;
+                de?: string | null;
+                ate?: string | null;
             };
             header?: never;
             path?: never;
@@ -5038,6 +5048,8 @@ export interface operations {
                 op?: number | null;
                 cop?: number | null;
                 nao_exportados?: boolean;
+                de?: string | null;
+                ate?: string | null;
             };
             header?: never;
             path?: never;
@@ -6699,6 +6711,8 @@ export interface operations {
                 op?: number | null;
                 cop?: number | null;
                 nao_exportados?: boolean;
+                de?: string | null;
+                ate?: string | null;
                 pagina?: number;
                 por_pagina?: number;
             };

@@ -252,6 +252,19 @@ test.describe("Caminho do RJ pelas telas (a–g)", () => {
     const cartao = page.getByRole("article", { name: `OP ${OP_RJ}` });
     await cartao.getByRole("button", { name: /^Confirmar SA \(teste\)/ }).click();
     await aviso(page, `SA ${SA_OP_RJ} da OP ${OP_RJ} confirmado em teste (sem ler o Mega).`);
+
+    // 2026-12-16 (spec v3.33): na aba Confirmados, filtro pela data do SA e "Exportar para Excel" = listagem para faturamento
+    await page.getByRole("button", { name: "Confirmados", exact: true }).click();
+    const conf = page.getByRole("article", { name: `OP ${OP_RJ}` });
+    const [dd, mm, aaaa] = ((await conf.locator("dt", { hasText: /^Data$/ }).locator("xpath=following-sibling::dd").textContent()) ?? "").trim().split("/");
+    await page.getByLabel("De", { exact: true }).fill(`${aaaa}-${mm}-${dd}`);
+    await expect(page.getByLabel("Até", { exact: true })).toHaveValue(`${aaaa}-${mm}-${dd}`);
+    await expect(conf).toBeVisible();
+    const exportar = page.getByRole("link", { name: "Exportar para Excel" });
+    await expect(exportar).toHaveAttribute("href", new RegExp(`listagem-faturamento\\.xlsx\\?.*de=${aaaa}-${mm}-${dd}&ate=${aaaa}-${mm}-${dd}`));
+    const baixou = page.waitForEvent("download");
+    await exportar.click();
+    expect((await baixou).suggestedFilename()).toMatch(new RegExp(`^listagem_faturamento_${aaaa}${mm}${dd}_\\d{8}_\\d{4}\\.xlsx$`));
     await semErroDeCampo(page);
   });
 

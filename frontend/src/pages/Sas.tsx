@@ -340,6 +340,11 @@ export default function Sas() {
   const mudarCop = (v: string) => setParams(v.trim() ? { cop: v.trim() } : {}, { replace: true });
   const [filtro, setFiltro] = useState("abertos");
   const [historico, setHistorico] = useState(false);
+  // 2026-12-16: filtro por data (a "Data" do cartão) só na aba Confirmados
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
+  const confirmados = filtro === "CONFIRMADO";
+  const periodo = confirmados ? { de, ate } : {};
   const [pag, setPag] = useState(1);
   const [lista, setLista] = useState<Lista | null>(null);
   const [sel, setSel] = useState<number[]>([]);
@@ -352,24 +357,35 @@ export default function Sas() {
     const f = FILTROS.find((x) => x.chave === filtro)!;
     try {
       const r = await api.get<Lista>(`/sas${qs({ situacao: f.situacao, cop: num(copFiltro),
-        origem: historico ? ["COP", "CORTE_ITU", "CARGA"] : undefined, pagina: pag, por_pagina: 100 })}`);
+        origem: historico ? ["COP", "CORTE_ITU", "CARGA"] : undefined, ...(f.chave === "CONFIRMADO" ? { de, ate } : {}),
+        pagina: pag, por_pagina: 100 })}`);
       setLista(r);
       setSel((s) => s.filter((id) => r.itens.some((i) => i.id === id)));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar a fila de SA.");
     }
-  }, [filtro, copFiltro, historico, pag]);
+  }, [filtro, copFiltro, historico, de, ate, pag]);
 
   useEffect(() => {
     void carregar();
   }, [carregar]);
-  useEffect(() => setPag(1), [filtro, copFiltro, historico]);
+  useEffect(() => setPag(1), [filtro, copFiltro, historico, de, ate]);
+
+  /** "De" preenchido com "Até" vazio ou antes dele: o "Até" acompanha (filtrar um dia só é escolher uma data) */
+  const mudarDe = (v: string) => {
+    setDe(v);
+    if (v && (!ate || ate < v)) setAte(v);
+  };
 
   const itens = lista?.itens ?? [];
   const selecionados = itens.filter((i) => sel.includes(i.id));
   const fAtual = FILTROS.find((x) => x.chave === filtro)!;
-  const exportarTudo = `/api/exportar/sas.xlsx${qs({ situacao: fAtual.situacao, cop: num(copFiltro),
-    origem: historico ? ["COP", "CORTE_ITU", "CARGA"] : undefined })}`;
+  const origemExp = historico ? ["COP", "CORTE_ITU", "CARGA"] : undefined;
+  // 2026-12-16: nos Confirmados, "Exportar para Excel" baixa a listagem para faturamento de todas as OPs do filtro
+  // (mesmo layout do "Baixar listagem para faturamento"); nas outras abas, o layout da planilha de SA, como antes
+  const exportarTudo = confirmados
+    ? `/api/exportar/listagem-faturamento.xlsx${qs({ situacao: fAtual.situacao, cop: num(copFiltro), origem: origemExp, ...periodo })}`
+    : `/api/exportar/sas.xlsx${qs({ situacao: fAtual.situacao, cop: num(copFiltro), origem: origemExp })}`;
   const exportarSelecionados = `/api/exportar/sas.xlsx${qs({ ids: sel })}`;
   const alternar = (id: number) => setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
 
@@ -509,7 +525,9 @@ export default function Sas() {
             conferido no Mega e o PREÇO/KG</strong>, e o RJ só informa a NF de um COP com todos os SAs fechados.</p>
         </div>
         <div className="acoes-cabecalho">
-          <a className="secundario" href={exportarTudo} download><Icone nome="baixar" />Exportar para Excel</a>
+          <a className="secundario" href={exportarTudo} download
+            title={confirmados ? "Listagem para faturamento de todas as OPs do filtro (data e COP), num arquivo só" : undefined}>
+            <Icone nome="baixar" />Exportar para Excel</a>
           {altera && (
             <button className={sel.length ? "secundario" : "primario"} disabled={ocupado} onClick={() => void verificar([])}>
               <Icone nome="atualizar" />{ocupado && !sel.length ? "Consultando…" : "Verificar no Mega agora"}
@@ -543,6 +561,13 @@ export default function Sas() {
             COP
             <input inputMode="numeric" value={copFiltro} onChange={(e) => mudarCop(e.target.value)} placeholder="todos" style={{ width: "8rem" }} />
           </label>
+          {confirmados && (
+            <>
+              <label>De<input type="date" value={de} max={ate || undefined} onChange={(e) => mudarDe(e.target.value)} /></label>
+              <label>Até<input type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} /></label>
+              {(de || ate) && <button type="button" className="link" onClick={() => { setDe(""); setAte(""); }}>Limpar datas</button>}
+            </>
+          )}
           <label className="marcar">
             <input type="checkbox" checked={historico} onChange={(e) => setHistorico(e.target.checked)} />
             <span>Incluir histórico da carga (planilha de SA)</span>

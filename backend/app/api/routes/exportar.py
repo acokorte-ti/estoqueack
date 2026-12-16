@@ -111,8 +111,8 @@ def solicitacoes_xlsx(situacao: list[str] = Query(default=[]), op: int | None = 
 @router.get("/sas.xlsx")
 def sas_xlsx(ids: list[int] = Query(default=[]), situacao: list[str] = Query(default=[]),
              origem: list[str] = Query(default=[]), op: int | None = None, cop: int | None = None,
-             nao_exportados: bool = False, db: Session = Depends(get_db),
-             u: Usuario = Depends(VER_SA)) -> StreamingResponse:
+             nao_exportados: bool = False, de: date | None = None, ate: date | None = None,
+             db: Session = Depends(get_db), u: Usuario = Depends(VER_SA)) -> StreamingResponse:
     """Layout da planilha de SA ("Exportar pedidos selecionados"), para facilitar o lançamento no Mega."""
     if ids:
         linhas_sa = [sas.obter(db, i, usuario=u) for i in ids]
@@ -120,7 +120,7 @@ def sas_xlsx(ids: list[int] = Query(default=[]), situacao: list[str] = Query(def
         if not situacao and not op and not cop:
             situacao = ["PENDENTE", "PREPARADO", "AGUARDANDO_MEGA"]
         linhas_sa = sas.listar(db, {"situacao": situacao, "origem": origem or ["COP", "CORTE_ITU"], "op": op,
-                                    "cop": cop, "nao_exportados": nao_exportados})
+                                    "cop": cop, "nao_exportados": nao_exportados, "de": de, "ate": ate}, u)
     linhas = []
     for s in linhas_sa:
         d = sas.para_dict(db, s)
@@ -141,15 +141,44 @@ FMT_RS = '"R$"\\ #,##0.00'
 
 
 @router.get("/listagem-faturamento.xlsx")
-def listagem_faturamento_xlsx(sa: int, db: Session = Depends(get_db),
+def listagem_faturamento_xlsx(sa: int | None = None, situacao: list[str] = Query(default=[]),
+                              origem: list[str] = Query(default=[]), cop: int | None = None, op: int | None = None,
+                              de: date | None = None, ate: date | None = None, db: Session = Depends(get_db),
                               u: Usuario = Depends(VER_SA)) -> StreamingResponse:
-    """Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha "Listagem para faturamento MOD",
-    uma linha por OP do COP do SA (corte em Itu sem COP: só a OP). vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷ peças
-    (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças. Baixada pelo botão do COP na T14
-    (desde 2026-12-10, spec v3.30; antes, ao gravar o PREÇO/KG)."""
+    """Listagem para faturamento (Eduardo, 2026-12-02): colunas A–I da planilha "Listagem para faturamento MOD".
+    Com `sa`: uma linha por OP do COP do SA (corte em Itu sem COP: só a OP), pelo botão do COP na T14 (desde
+    2026-12-10, spec v3.30). Sem `sa` (2026-12-16, "Exportar para Excel" da aba Confirmados): todas as OPs do filtro
+    da tela (situação, origem, COP, OP e data do SA de/até), por data e COP. vr.unit = PREÇO/KG × TX.C.FIXO × kg ÷
+    peças (H = L = K/E = J×G/E = N×O×G/E na planilha); R$ TOTAL = vr.unit × peças."""
+    if sa is not None:
+        linhas_sa, num_cop = sas.linhas_listagem(db, sas.obter(db, sa, usuario=u))
+        ref = f"COP_{num_cop}" if num_cop else f"OP_{linhas_sa[0].op}"
+    else:
+        linhas_sa = sas.ordem_listagem(sas.listar(db, {
+            "situacao": situacao or ["CONFIRMADO"], "origem": origem or ["COP", "CORTE_ITU"], "cop": cop, "op": op,
+            "de": de, "ate": ate}, u))
+        ref = _ref_listagem(cop, op, de, ate)
+    return _listagem(db, linhas_sa, ref)
+
+
+def _ref_listagem(cop: int | None, op: int | None, de: date | None, ate: date | None) -> str:
+    """Parte do nome do arquivo: COP, OP ou o dia (ou período) do filtro."""
+    def dia(d: date) -> str:
+        return d.strftime("%Y%m%d")
+    if cop:
+        return f"COP_{cop}"
+    if op:
+        return f"OP_{op}"
+    if de and (ate is None or ate == de):
+        return dia(de)
+    if de and ate:
+        return f"{dia(de)}_a_{dia(ate)}"
+    return f"ate_{dia(ate)}" if ate else "todas"
+
+
+def _listagem(db: Session, linhas_sa: list, ref: str) -> StreamingResponse:
     import openpyxl
     from openpyxl.styles import Border, Font, Side
-    linhas_sa, cop = sas.linhas_listagem(db, sas.obter(db, sa, usuario=u))
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Listagem"
@@ -176,7 +205,6 @@ def listagem_faturamento_xlsx(sa: int, db: Session = Depends(get_db),
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
-    ref = f"COP_{cop}" if cop else f"OP_{linhas_sa[0].op}"
     arquivo = f"listagem_faturamento_{ref}_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
     return StreamingResponse(buf, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{arquivo}"'})
 

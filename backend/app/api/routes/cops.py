@@ -213,12 +213,14 @@ OrigemSa = Literal["COP", "CORTE_ITU", "CARGA"]
 @router.get("/sas")
 def listar_sas(situacao: list[SituacaoSa] = Query(default=[]), origem: list[OrigemSa] = Query(default=[]),
                op: int | None = None, cop: int | None = None, nao_exportados: bool = False,
+               de: date | None = None, ate: date | None = None,
                pagina: int = Query(1, ge=1), por_pagina: int = Query(100, ge=1, le=500),
                db: Session = Depends(get_db), u: Usuario = Depends(VER_SA)) -> dict:
+    """`de`/`ate` (2026-12-16): pela data do SA (a "Data" do cartão), inclusive."""
     if not situacao and not op and not cop:
         situacao = ["PENDENTE", "PREPARADO", "AGUARDANDO_MEGA"]
     linhas = sas.listar(db, {"situacao": situacao, "origem": origem or ["COP", "CORTE_ITU"], "op": op, "cop": cop,
-                             "nao_exportados": nao_exportados}, u)
+                             "nao_exportados": nao_exportados, "de": de, "ate": ate}, u)
     ini = (pagina - 1) * por_pagina
     segurando = [cops.cop_dict(db, c, com_itens=False) for c in cops.listar(db, ["FECHADO"])
                  if cops.situacao_exibida(db, c) == "FECHADO"]

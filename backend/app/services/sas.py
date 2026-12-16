@@ -467,6 +467,15 @@ def linhas_listagem(db: Session, sa: CadastroSa) -> tuple[list[CadastroSa], int 
     return [por_item[i] for i in ids if i in por_item], cop.numero
 
 
+def ordem_listagem(sas: list[CadastroSa]) -> list[CadastroSa]:
+    """Listagem de vários SAs de uma vez (2026-12-16, "Exportar para Excel" da aba Confirmados): por data; no mesmo
+    dia, por COP e na ordem dos itens do COP; o corte em Itu (sem COP) depois dos COPs do dia."""
+    def chave(s: CadastroSa) -> tuple:
+        cop = s.cop_item.cop.numero if s.cop_item else None
+        return (s.data, cop is None, cop or 0, s.cop_item_id or 0, s.id)
+    return sorted(sas, key=chave)
+
+
 def pendencias_nf(db: Session, itens: list[CopItem]) -> tuple[list[CopItem], list[CopItem]]:
     """(itens sem SA confirmado, itens sem R$/kg). A NF do COP só libera sem nenhum dos dois (spec v3.16 T11)."""
     sem_sa: list[CopItem] = []
@@ -571,6 +580,11 @@ def listar(db: Session, f: dict[str, Any], usuario: Usuario | None = None) -> li
             Cop.numero == f["cop"])
     if f.get("nao_exportados"):
         q = q.where(CadastroSa.exportado_renato_em.is_(None))
+    # 2026-12-16 (aba Confirmados): pela data do SA, a "Data" do cartão (dia do corte em Itu ou do COP fechado)
+    if f.get("de"):
+        q = q.where(CadastroSa.data >= f["de"])
+    if f.get("ate"):
+        q = q.where(CadastroSa.data <= f["ate"])
     # pendentes primeiro (do mais antigo, para fazer na ordem); confirmados depois, do mais novo para o mais antigo
     linhas = list(db.scalars(q))
     linhas.sort(key=lambda s: (s.situacao == "CONFIRMADO",

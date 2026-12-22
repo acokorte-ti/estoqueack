@@ -153,6 +153,9 @@ def compativeis(liga: str, formato: Literal["RETANGULAR", "REDONDO"] = "RETANGUL
                       "multiplo": chave_multiplo(it.descricao, it.comprimento_fixado),
                       "peso_previsto_kg": c.peso_previsto_kg, "peso_peca_kg": c.peso_peca_kg,
                       "sobremetal_pct": c.sobremetal_pct, "substituido_por_id": it.substituido_por_id,
+                      # a tela refaz a conta de peças que cabem quando o sobremetal muda (Eduardo, 2026-12-22)
+                      "medida_bitola": {"espessura": it.espessura, "largura": it.largura, "diametro": it.diametro}
+                      if bitola is not None else None, "densidade": float(it.liga.densidade),
                       "criado_em": l.criado_em.isoformat()})
     saida.sort(key=lambda x: (x["sobremetal_pct"] if x["sobremetal_pct"] is not None else 1e9, x["criado_em"]))
     return {"itens": saida, "total": len(saida), "grupos": estoque.sugestao_por_bitola(saida, peso_necessario_kg)}

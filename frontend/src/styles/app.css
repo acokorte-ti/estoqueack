@@ -750,6 +750,11 @@ label.secundario:focus-within { outline: 2px solid var(--aco-preto); outline-off
 .kg-uso { display: flex; align-items: center; gap: var(--esp-2); margin: var(--esp-1) 0 0 var(--esp-5); font-size: var(--t-pequeno); }
 .kg-uso-linha { display: flex; flex-wrap: wrap; gap: 0 var(--esp-4); margin: var(--esp-1) 0 0 var(--esp-5); }
 .kg-uso-linha .kg-uso { margin: 0; }
+/* Peças que cabem no lote (T07, 2026-12-22) */
+.erro-campo { color: var(--bloqueio); font-size: var(--t-pequeno); font-weight: 600; }
+.kg-uso-linha .erro-campo { flex-basis: 100%; }
+.escolha-lote .cabe-parte { display: block; color: var(--aco-preto); font-weight: 600; }
+.medidas-corte { margin: 0 0 var(--esp-3); }
 .linha-detalhe td { background: #f7f8f9; }
 @media (max-width: 900px) { .lado-a-lado { grid-template-columns: 1fr; } }
 .texto-bloqueio { color: var(--bloqueio); }

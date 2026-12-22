@@ -199,7 +199,8 @@ def amb_op50(client):
         db.flush()
         ct = Conteiner(codigo="CH88W")
         db.add(ct)
-        for nome, e, larg, kg in (("fim", 47, 153, 35), ("curto", 47, 153, 30), ("grande", 50, 610, 900)):
+        for nome, e, larg, kg in (("fim", 47, 153, 35), ("curto", 47, 153, 30), ("ponta", 47, 153, 10),
+                                 ("toco", 47, 153, 8), ("grande", 50, 610, 900)):
             it = ItemMP(descricao=f"H13 {e}x{larg}", liga_id=h13.id, formato="RETANGULAR", espessura=e, largura=larg)
             db.add(it)
             db.flush()
@@ -221,30 +222,31 @@ def _pedido_op50(ids, partes):
             "enviar": True, "confirmacoes": {}}
 
 
-def test_lote_menor_que_previsto_e_consumido_por_inteiro(amb_op50):
+def test_ponta_de_lote_com_1_peca_e_consumida_por_inteiro(amb_op50):
+    """Desde 2026-12-22 o "consumido por inteiro" vale só para 1 peça (fim de lote); ver test_v339."""
     client, u, ids = amb_op50
     h = entrar(client, u["itu"])
-    corpo = _pedido_op50(ids, [("fim", 4), ("grande", 46)])
+    corpo = _pedido_op50(ids, [("ponta", 1), ("grande", 49)])
     v = client.post("/api/solicitacoes/validar", json=corpo, headers=h).json()
     oc = {o["codigo"]: o for o in v["ocorrencias"]}
     # Eduardo, 2026-11-19 (pendências item 4): só informa (era "estou ciente")
     assert "SALDO_INSUFICIENTE" not in oc and oc["CONSUMO_LOTE_INTEIRO"]["nivel"] == "ALERTA"
     ef = v["resultado"]["efeitos"][0]
-    assert ef["peso_previsto_kg"] > 35 > ef["peso_peca_kg"]                  # previsto > saldo > peça acabada
-    assert ef["reserva_kg"] == 35 and ef["consome_lote_inteiro"] is True
+    assert ef["peso_previsto_kg"] > 10 > ef["peso_peca_kg"]                  # previsto > saldo > peça acabada
+    assert ef["reserva_kg"] == 10 and ef["consome_lote_inteiro"] is True
     assert v["resultado"]["efeitos"][1]["consome_lote_inteiro"] is False
-    assert "consumido por inteiro (35,0 kg)" in oc["CONSUMO_LOTE_INTEIRO"]["mensagem"]
+    assert "consumido por inteiro (10,0 kg)" in oc["CONSUMO_LOTE_INTEIRO"]["mensagem"]
     assert "PECAS_ACIMA_OP" not in oc and "PECAS_ABAIXO_OP" not in oc
-    assert "consumido por inteiro: 35,0 kg" in v["resultado"]["frase"]
+    assert "consumido por inteiro: 10,0 kg" in v["resultado"]["frase"]
     corpo["confirmacoes"] = {o["codigo"]: "fim de lote" for o in v["ocorrencias"] if o["nivel"] == "CIENCIA"}
     r = client.post("/api/solicitacoes", json=corpo, headers=h)
     assert r.status_code == 201, r.text
     sol = r.json()["solicitacoes"][0]
-    assert client.get(f"/api/solicitacoes/{sol['id']}").json()["reserva_kg"] == 35
-    assert client.get(f"/api/lotes/{ids['fim']}").json()["disponivel_kg"] == 0
-    # RJ corta as 4 peças com o lote inteiro: sem "estou ciente" de excesso
+    assert client.get(f"/api/solicitacoes/{sol['id']}").json()["reserva_kg"] == 10
+    assert client.get(f"/api/lotes/{ids['ponta']}").json()["disponivel_kg"] == 0
+    # RJ corta a peça com o lote inteiro: sem "estou ciente" de excesso
     h = entrar(client, u["rj"])
-    corte = {"linhas": [{"lote_id": ids["fim"], "pecas": 4, "peso_real_kg": 35}]}
+    corte = {"linhas": [{"lote_id": ids["ponta"], "pecas": 1, "peso_real_kg": 10}]}
     v = client.post(f"/api/solicitacoes/{sol['id']}/corte/validar", json=corte, headers=h).json()
     assert [o["codigo"] for o in v["ocorrencias"] if o["nivel"] != "ALERTA"] == []
     assert client.post(f"/api/solicitacoes/{sol['id']}/corte", json=corte, headers=h).status_code == 201
@@ -253,7 +255,7 @@ def test_lote_menor_que_previsto_e_consumido_por_inteiro(amb_op50):
 def test_saldo_abaixo_da_peca_acabada_continua_erro(amb_op50):
     client, u, ids = amb_op50
     h = entrar(client, u["itu"])
-    v = client.post("/api/solicitacoes/validar", json=_pedido_op50(ids, [("curto", 4), ("grande", 46)]),
+    v = client.post("/api/solicitacoes/validar", json=_pedido_op50(ids, [("toco", 1), ("grande", 49)]),
                     headers=h).json()
     oc = {o["codigo"]: o for o in v["ocorrencias"]}
     assert oc["SALDO_INSUFICIENTE"]["nivel"] == "ERRO" and "CONSUMO_LOTE_INTEIRO" not in oc

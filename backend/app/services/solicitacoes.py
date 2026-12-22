@@ -236,8 +236,9 @@ def _calcular_item(db: Session, cfg: Config, e: SolicitacaoEntrada, it: ItemEntr
                                            parametro(db, "TOLERANCIA_SOBREMETAL_PCT", cfg)))
     if calc.peso_previsto_kg:
         outros = movimentos.reservado(db, [lote.id], exceto_solicitacao=ignorar_solicitacao).get(lote.id, 0.0)
+        # peça inteira fica de fora do limite de peças: a barra vem inteira e a quantidade é de barras
         r.juntar(regras.validar_saldo(float(lote.saldo_kg), outros, calc.peso_previsto_kg, calc.peso_peca_kg or 0.0,
-                                      lote.codigo))
+                                      lote.codigo, it.quantidade if it.modo == "CORTAR_RJ" else None))
     r.juntar(regras.validar_destinacoes([regras.Destinacao(d.tipo, d.descricao, d.validade)
                                          for d in movimentos.destinacoes_vigentes(db, lote.id)]))
     r.juntar(_validar_liga(db, e.liga, lote))
@@ -274,6 +275,7 @@ def validar(db: Session, cfg: Config, e: SolicitacaoEntrada, *, ignorar_solicita
             dados.quantidade, sum(it.quantidade for it in e.itens),
             so_corte=all(it.modo == "CORTAR_RJ" for it in e.itens)))
     frases = []
+    passou = False      # algum lote não comporta as peças pedidas dele: a frase não promete o corte
     for i, ic in enumerate(itens):
         previa.resultado.juntar(_sufixo(ic.resultado, i))
         c = ic.calc
@@ -288,7 +290,13 @@ def validar(db: Session, cfg: Config, e: SolicitacaoEntrada, *, ignorar_solicita
             "peso_previsto_kg": c.peso_previsto_kg, "sobremetal_pct": c.sobremetal_pct, "instrucao": ic.instrucao,
             "saldo_kg": round(float(ic.lote.saldo_kg), 3), "reserva_kg": ic.reserva_kg,
             "consome_lote_inteiro": ic.lote_inteiro})
-        if ic.lote_inteiro:
+        falta = next((o for o in ic.resultado.ocorrencias if o.codigo == "SALDO_INSUFICIENTE"
+                      and "pecas_cabem" in o.dados), None)
+        if falta:
+            passou = True
+            frases.append(f"o lote {ic.lote.codigo} ({material_texto_lote(ic.lote)}) comporta só "
+                          f"{falta.dados['pecas_cabem']} das {ic.entrada.quantidade} peças pedidas dele")
+        elif ic.lote_inteiro:
             frases.append(f"{ic.entrada.quantidade} peça(s) do lote {ic.lote.codigo} "
                           f"({material_texto_lote(ic.lote)}), consumido por inteiro: {kg_br(ic.reserva_kg)} "
                           f"(previsto {kg_br(c.peso_previsto_kg)})")
@@ -298,6 +306,8 @@ def validar(db: Session, cfg: Config, e: SolicitacaoEntrada, *, ignorar_solicita
                           + (f", sobremetal {pct_br(c.sobremetal_pct, 1)}" if c.sobremetal_pct is not None else ""))
     fim = (". Fica reservado o previsto (no lote consumido por inteiro, o saldo todo)."
            if any(ic.lote_inteiro for ic in itens) else ". O peso previsto fica reservado no lote.")
+    if passou:
+        fim = ". Diminua as peças e escolha outro lote para o restante."
     previa.frase = f"OP {e.op}: " + "; ".join(frases) + fim if frases else None
     previa.extra["op"] = {"numero": dados.numero, "item_codigo": dados.item_codigo,
                           "item_descricao": dados.item_descricao, "cliente": dados.cliente, "pedido": dados.pedido,

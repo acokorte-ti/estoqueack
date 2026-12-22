@@ -423,16 +423,21 @@ def test_a7_parcial_em_dois_cops(amb):
     assert _saldo(client, ids["l33"]) == pytest.approx(1000 - round(por_peca * 4, 1) - round(por_peca * 8, 1))
 
 
-def test_a8_fim_de_lote_consome_o_lote_inteiro_e_lote_pequeno_demais_bloqueia(amb):
+def test_a8_fim_de_lote_atende_so_as_pecas_que_cabem(amb):
     client, u, ids, fab = amb
     h = entrar(client, u["itu"])
     grande = corpo_solicitacao(ids["lfim"], op=100601,
                                itens=[{"lote_id": ids["lfim"], "modo": "CORTAR_RJ", "quantidade": 42}])
     assert "SALDO_INSUFICIENTE" in _cods(client.post("/api/solicitacoes/validar", json=grande, headers=h).json())
-    s = _pedir(client, u, corpo_solicitacao(ids["lfim"]), esperado={"CONSUMO_LOTE_INTEIRO"})[0]
-    assert s["peso_previsto_kg"] == pytest.approx(75) and s["reserva_kg"] == pytest.approx(75)
-    _cortar_rj(client, u, s["id"], [{"lote_id": ids["lfim"], "pecas": 12, "peso_real_kg": 75}])
-    assert _saldo(client, ids["lfim"]) == 0
+    # 75 kg ÷ 6,9 kg por peça: 10 das 12 (Eduardo, 2026-12-22; antes as 12 passavam com aviso de lote inteiro)
+    v = client.post("/api/solicitacoes/validar", json=corpo_solicitacao(ids["lfim"]), headers=h).json()
+    falta = next(o for o in v["ocorrencias"] if o["codigo"] == "SALDO_INSUFICIENTE")
+    assert falta["nivel"] == "ERRO" and falta["dados"]["pecas_cabem"] == 10 and falta["dados"]["faltam"] == 2
+    s = _pedir(client, u, corpo_solicitacao(ids["lfim"], itens=[
+        {"lote_id": ids["lfim"], "modo": "CORTAR_RJ", "quantidade": 10}]), esperado={"PECAS_ABAIXO_OP"})[0]
+    assert s["peso_previsto_kg"] == pytest.approx(68.92, abs=0.05)
+    _cortar_rj(client, u, s["id"], [{"lote_id": ids["lfim"], "pecas": 10, "peso_real_kg": 71}])
+    assert _saldo(client, ids["lfim"]) == pytest.approx(4)
     cop = _cop_fechado(client, u)
     _fechar_sa(client, u, fab, _sas(client, u, solicitacao_id=s["id"])[0]["id"], 50601)
     _enviar_e_receber(client, u, cop["id"])

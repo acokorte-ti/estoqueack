@@ -27,6 +27,9 @@ interface LoteCompativel {
   /** contrato F1 §1 (spec v3.20): lote da variação MOD da liga pedida (A8MOD na busca do A8, e o contrário) */
   variacao_mod?: boolean;
   indicadores?: { destinacao?: boolean; nota?: boolean; origem_nao_identificada?: boolean };
+  /** para refazer o peso por peça quando o sobremetal muda (2026-12-22); null no RETO, ausente na API antiga */
+  medida_bitola?: { espessura: number | null; largura: number | null; diametro: number | null } | null;
+  densidade?: number;
 }
 /** Sugestão por liga × bitola (contrato F1 §1, spec v3.5–v3.9 T07, §1.4). Tudo opcional: a API antiga não manda `grupos`. */
 interface LoteGrupo {
@@ -75,6 +78,47 @@ const juntarProcessos = (i: { processos: string[]; processo_livre: string }) =>
 const emItu = (l: LoteCompativel) => l.estoque !== "RJ_NO_RIO";
 const n2s = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
 const SITUACAO_BLOQUEIA = ["EN", "CA"]; // Encerrada / Cancelada (R026)
+
+/* ---------- peças que cabem no lote (Eduardo, 2026-12-22): o pedido só promete o que o material dá ---------- */
+
+interface Medida { espessura: number | null; largura: number | null; diametro: number | null; comprimento: number | null }
+const positivo = (s: string) => { const n = num(s); return n !== undefined && n > 0 ? n : null; };
+
+/** Medida bruta de corte da peça neste lote: a mesma conta da API (domain/corte.py), com o que a pessoa digitou. */
+function brutoDaPeca(i: ItemCorte, med: Medida, formato: Formato): Medida {
+  const bit = i.lote.medida_bitola;
+  const extraC = num(i.sobremetal_c);
+  const comprimento = positivo(i.bruto.comprimento) ?? (med.comprimento ? med.comprimento + (extraC === undefined || Number.isNaN(extraC) ? 5 : extraC) : null);
+  if (formato === "REDONDO") {
+    return { espessura: null, largura: null, diametro: positivo(i.bruto.diametro) ?? bit?.diametro ?? med.diametro, comprimento };
+  }
+  const extraL = num(i.sobremetal_l);
+  const comSobra = med.largura ? med.largura + (extraL === undefined || Number.isNaN(extraL) ? 5 : extraL) : null;
+  const largura = comSobra !== null && bit?.largura && comSobra >= bit.largura - 1e-9 ? bit.largura : comSobra;
+  return { espessura: positivo(i.bruto.espessura) ?? bit?.espessura ?? med.espessura, largura: positivo(i.bruto.largura) ?? largura, diametro: null, comprimento };
+}
+/** kg de uma peça já com o sobremetal; null quando falta medida. */
+function kgDaPeca(i: ItemCorte, med: Medida, formato: Formato, qtdConsulta: number): number | null {
+  const d = i.lote.densidade;
+  const b = brutoDaPeca(i, med, formato);
+  if (d && b.comprimento && b.comprimento > 0) {
+    if (formato === "REDONDO" && b.diametro) return (Math.PI / 4) * b.diametro * b.diametro * b.comprimento * d * 1e-6;
+    if (formato !== "REDONDO" && b.espessura && b.largura) return b.espessura * b.largura * b.comprimento * d * 1e-6;
+  }
+  return i.lote.peso_previsto_kg ? i.lote.peso_previsto_kg / qtdConsulta : null; // API antiga: previsto com 5 mm
+}
+/** Quantas peças saem de `disponivel`; fim de lote que cobre só a peça acabada vale 1 (Eduardo, 2026-11-17). */
+function pecasQueCabem(disponivel: number, porPeca: number | null, acabada: number | null): number | null {
+  if (!porPeca) return null;
+  const n = Math.floor(disponivel / porPeca + 1e-6);
+  return n === 0 && acabada && disponivel >= acabada ? 1 : n;
+}
+/** mm sem ponto de milhar: 1080, como se escreve na OP e na planilha */
+const mm = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: 2, useGrouping: false }));
+const textoMedida = (m: { espessura?: number | null; largura?: number | null; diametro?: number | null; comprimento?: number | null }) =>
+  (m.diametro ? `Ø ${mm(m.diametro)} × ${mm(m.comprimento)}` : `${mm(m.espessura)} × ${mm(m.largura)} × ${mm(m.comprimento)}`);
+const nPecas = (n: number) => `${n} ${n === 1 ? "peça" : "peças"}`;
+const asQueFaltam = (n: number) => (n === 1 ? "a peça que falta" : `as ${n} que faltam`);
 
 /* ------------------------------------------------------------------ tela */
 
@@ -127,7 +171,17 @@ export default function NovaSolicitacao() {
   const itu = !itensRj.length && !!itemItu;
   const misto = !!itemItu && itensRj.length > 0;
   const qtdConsulta = num(quantidadeOp) ?? 1;
-  const kgPorPeca = (l: LoteCompativel) => (l.peso_previsto_kg ? l.peso_previsto_kg / qtdConsulta : null);
+  const kgPorPeca = (i: ItemCorte) => kgDaPeca(i, med, medida.formato, qtdConsulta);
+  /** Peças que o lote comporta: no disponível (o que se sugere) e no saldo todo, com o reservado (o que a API aceita). */
+  const cabem = (i: ItemCorte, kgLote = i.lote.disponivel_kg) =>
+    pecasQueCabem(kgLote, kgPorPeca(i), i.lote.peso_peca_kg ? i.lote.peso_peca_kg / qtdConsulta : null);
+  /** Peça inteira fica de fora: a quantidade é de barras. */
+  const limite = (i: ItemCorte): Limite | null => {
+    const n = cabem(i);
+    if (n === null || i.modo === "TRAZER_INTEIRA") return null;
+    const pedidas = num(i.quantidade) ?? 0;
+    return { cabem: n, porPeca: kgPorPeca(i) ?? 0, passou: pedidas > n, itu: emItu(i.lote), bloqueia: !emItu(i.lote) && pedidas > (cabem(i, i.lote.saldo_kg) ?? n) };
+  };
   const grupoDoLote = (id: number) =>
     grupos?.find((g) => [...(g.estoques.ITU?.lotes ?? []), ...(g.estoques.RJ_NO_RIO?.lotes ?? [])].some((x) => x.id === id)) ?? null;
   const necessario = (() => {
@@ -139,7 +193,7 @@ export default function NovaSolicitacao() {
   const kgItu = itens.filter((i) => emItu(i.lote)).reduce((t, i) => t + (num(i.kg_uso) ?? 0), 0);
   const previstoItu = (() => {
     if (!itemItu) return null;
-    const k = kgPorPeca(itemItu.lote);
+    const k = kgPorPeca(itemItu);
     const q = num(itemItu.quantidade);
     return k && q ? Math.round(k * q * 10) / 10 : num(itemItu.kg_uso) ?? itemItu.lote.peso_previsto_kg;
   })();
@@ -225,32 +279,42 @@ export default function NovaSolicitacao() {
 
   /** kg a usar que acompanha as peças: peças × previsto por peça, sem passar do disponível (lote inteiro). */
   const kgDasPecas = (i: ItemCorte, n: number) => {
-    const k = kgPorPeca(i.lote);
+    const k = kgPorPeca(i);
     return k ? n2s(Math.round(Math.min(i.lote.disponivel_kg, n * k) * 10) / 10) : i.kg_uso;
   };
 
+  /** `n` peças, sem passar do que o lote comporta (sem previsto por peça, não limita). */
+  function tetoDePecas(i: ItemCorte, n: number): number {
+    const c = i.modo === "TRAZER_INTEIRA" ? null : cabem(i);
+    return Math.max(0, c === null ? n : Math.min(n, emItu(i.lote) ? Math.max(1, c) : c));
+  }
+
   /**
    * Balanceamento de peças entre lotes da mesma OP (DECISOES 2026-11-17): do menor disponível para o maior,
-   * os menores recebem as peças que comportam (disponível ÷ previsto por peça, para baixo, no mínimo 1:
-   * lote que não cobre 1 peça é consumido por inteiro) e o maior fica com o restante. Vale também para o consumo misto.
+   * cada um recebe as peças que comporta e o maior fica com o restante. Vale também para o consumo misto.
+   * Nenhum lote, nem o maior nem o único, recebe mais do que comporta (Eduardo, 2026-12-22): o que sobrar da OP
+   * aparece como "faltam N peças, marque outro lote". Lote em Itu fica com ao menos 1 (o corte é pesado na hora).
    */
   function distribuir(lista: ItemCorte[]): ItemCorte[] {
     const q = num(quantidadeOp);
     setEditados(new Set());
     if (!q || !lista.length) return lista;
-    if (lista.length === 1) return lista.map((i) => ({ ...i, quantidade: String(q) }));
+    if (lista.length === 1) {
+      const n = tetoDePecas(lista[0], q);
+      return lista.map((i) => ({ ...i, quantidade: String(n), kg_uso: n < q ? kgDasPecas(i, n) : i.kg_uso }));
+    }
     const ordem = [...lista].sort((a, b) => a.lote.disponivel_kg - b.lote.disponivel_kg);
     const totalDisp = lista.reduce((t, i) => t + i.lote.disponivel_kg, 0);
     const pecas = new Map<number, number>();
     let resto = q;
     ordem.slice(0, -1).forEach((i) => {
-      const k = kgPorPeca(i.lote);
-      const cabe = k ? Math.floor(i.lote.disponivel_kg / k + 1e-9) : totalDisp > 0 ? Math.floor((q * i.lote.disponivel_kg) / totalDisp) : 0;
-      const n = Math.min(Math.max(1, cabe), resto);
+      const n = cabem(i) === null
+        ? Math.min(Math.max(1, totalDisp > 0 ? Math.floor((q * i.lote.disponivel_kg) / totalDisp) : 0), resto) // sem previsto (RETO)
+        : tetoDePecas(i, resto);
       pecas.set(i.lote.id, n);
       resto -= n;
     });
-    pecas.set(ordem[ordem.length - 1].lote.id, Math.max(0, resto));
+    pecas.set(ordem[ordem.length - 1].lote.id, tetoDePecas(ordem[ordem.length - 1], resto));
     return lista.map((i) => {
       const n = pecas.get(i.lote.id) ?? 0;
       return { ...i, quantidade: String(n), kg_uso: kgDasPecas(i, n) };
@@ -271,7 +335,7 @@ export default function NovaSolicitacao() {
     setItens(itens.map((i) => {
       if (i.lote.id === id) return { ...i, quantidade: v, kg_uso: nEditado !== undefined && !Number.isNaN(nEditado) ? kgDasPecas(i, nEditado) : i.kg_uso };
       if (alvo && q && i.lote.id === alvo.lote.id) {
-        const n = Math.max(0, q - somaFixos);
+        const n = tetoDePecas(i, q - somaFixos);
         return { ...i, quantidade: String(n), kg_uso: kgDasPecas(i, n) };
       }
       return i;
@@ -295,11 +359,26 @@ export default function NovaSolicitacao() {
   const irParaCorte = () => setPasso(3);
   const qtdOpNum = num(quantidadeOp) ?? null;
   const totalPecas = itens.reduce((t, i) => t + (num(i.quantidade) ?? 0), 0);
-  const quadroTotal = itens.length > 1 && qtdOpNum ? (
-    <p className={totalPecas > qtdOpNum ? "validacao erro" : totalPecas < qtdOpNum ? "validacao alerta" : "frase-resultado"} role="status">
-      Total: {totalPecas} de {qtdOpNum} peças
-      {totalPecas > qtdOpNum ? `: passou ${totalPecas - qtdOpNum} da OP; diminua as peças de um lote.` : totalPecas < qtdOpNum ? `: faltam ${qtdOpNum - totalPecas} peça(s) para a OP.` : "."}
-    </p>
+  const limites = new Map(itens.map((i) => [i.lote.id, limite(i)]));
+  const passouDoLote = itensRj.some((i) => limites.get(i.lote.id)?.bloqueia);
+  const soCorte = itens.every((i) => i.modo === "CORTAR_RJ");
+  /** o material marcado não dá para a OP toda, mesmo usando tudo que cabe */
+  const comportam = itens.reduce<number | null>((t, i) => { const c = cabem(i); return t === null || c === null ? null : t + c; }, 0);
+  const faltaMaterial = !!qtdOpNum && soCorte && comportam !== null && comportam < qtdOpNum;
+  const quadroTotal = itens.length > 0 && qtdOpNum && (itens.length > 1 || (soCorte && totalPecas !== qtdOpNum)) ? (
+    <div className={totalPecas > qtdOpNum || passouDoLote ? "validacao erro" : totalPecas < qtdOpNum ? "validacao alerta" : "frase-resultado"} role="status">
+      <span>
+        <strong>Total: {totalPecas} de {qtdOpNum} peças</strong>
+        {totalPecas > qtdOpNum ? `: passou ${totalPecas - qtdOpNum} da OP; diminua as peças de um lote.`
+          : passouDoLote ? ": tem lote com mais peças do que o material dele comporta."
+          : totalPecas === qtdOpNum ? "."
+          : faltaMaterial ? `. O material marcado só dá para ${nPecas(comportam ?? 0)}: escolha outro lote para ${asQueFaltam(qtdOpNum - totalPecas)}.`
+          : `: faltam ${nPecas(qtdOpNum - totalPecas)} para a OP.`}
+        {passo === 3 && !itu && totalPecas < qtdOpNum && soCorte && (
+          <> <button type="button" className="link" onClick={() => setPasso(2)}>Escolher outro lote</button></>
+        )}
+      </span>
+    </div>
   ) : null;
 
   const mudarItem = (id: number, p: Partial<ItemCorte>) => setItens(itens.map((i) => (i.lote.id === id ? { ...i, ...p } : i)));
@@ -390,7 +469,7 @@ export default function NovaSolicitacao() {
     );
     if (passo === 3 && !itu) return (
       <>
-        <button className="primario" disabled={ocupado || itensRj.some((i) => !num(i.quantidade))} onClick={() => void revisar()}>
+        <button className="primario" disabled={ocupado || passouDoLote || itensRj.some((i) => !num(i.quantidade))} onClick={() => void revisar()}>
           {ocupado ? "Calculando…" : "Continuar: revisar"}
         </button>
         <button className="secundario" onClick={() => setPasso(2)}>Voltar</button>
@@ -534,7 +613,8 @@ export default function NovaSolicitacao() {
               </p>
               {grupos.map((g) => (
                 <QuadroGrupo key={g.chave ?? `${g.liga}-${g.formato}-${g.bitola}-${g.multiplo ?? ""}`} g={g}
-                  itens={itens} aoMarcar={(gl) => alternarLote(loteDoGrupo(gl, g))}
+                  itens={itens} limites={limites} qtdOp={qtdOpNum}
+                  cabemNoLote={(gl) => cabem(itens.find((i) => i.lote.id === gl.id) ?? novoItem(loteDoGrupo(gl, g)))} aoMarcar={(gl) => alternarLote(loteDoGrupo(gl, g))}
                   aoMudarKg={(id, v) => mudarItem(id, { kg_uso: v })} aoMudarPecas={mudarPecas} />
               ))}
               {quadroTotal}
@@ -595,6 +675,7 @@ export default function NovaSolicitacao() {
       {/* ============ PASSO 3 ============ */}
       {passo === 3 && (
         <div className="bloco-passo">
+          {op && <ResumoOp op={op} itemManual={opManual} liga={liga} medida={med} />}
           {itu ? (
             <>
               <section className="painel-form" aria-label="Lote em Itu">
@@ -621,7 +702,8 @@ export default function NovaSolicitacao() {
                 </section>
               )}
               {itensRj.map((i) => (
-                <ItemCorteForm key={i.lote.id} item={i} formato={medida.formato} aoMudar={(p) => mudarItem(i.lote.id, p)} aoMudarPecas={(v) => mudarPecas(i.lote.id, v)} />
+                <ItemCorteForm key={i.lote.id} item={i} formato={medida.formato} acabada={med} bruta={brutoDaPeca(i, med, medida.formato)}
+                  limite={limites.get(i.lote.id) ?? null} aoMudar={(p) => mudarItem(i.lote.id, p)} aoMudarPecas={(v) => mudarPecas(i.lote.id, v)} />
               ))}
               {quadroTotal}
               <div className="painel-form">
@@ -645,8 +727,9 @@ export default function NovaSolicitacao() {
       {/* ============ PASSO 4 ============ */}
       {passo === 4 && validacao && (
         <div className="bloco-passo">
+          {op && <ResumoOp op={op} itemManual={opManual} liga={liga} medida={med} />}
           {validacao.resultado?.frase && <p className="frase-resultado resultado-frase">{validacao.resultado.frase}</p>}
-          {!!validacao.resultado?.efeitos?.length && <TabelaEfeitos efeitos={validacao.resultado.efeitos} />}
+          {!!validacao.resultado?.efeitos?.length && <TabelaEfeitos efeitos={validacao.resultado.efeitos} acabada={med} />}
           {misto && itemItu && (
             <p className="validacao alerta">
               OP com consumo misto: esta solicitação é a parte do RJ. A parte de Itu ({itemItu.lote.codigo}, {itemItu.quantidade} peça(s){previstoItu ? `, ${kg(previstoItu)} kg` : ""}) é lançada nesta mesma tela depois de enviar.
@@ -744,12 +827,47 @@ function FichaOp({ op, megaFora, bloqueada }: { op: OpMega; megaFora: boolean; b
   );
 }
 
-function ItemCorteForm({ item, formato, aoMudar, aoMudarPecas }: { item: ItemCorte; formato: Formato; aoMudar: (p: Partial<ItemCorte>) => void; aoMudarPecas: (v: string) => void }) {
+/** Peças que o lote comporta × peças pedidas dele. */
+interface Limite { cabem: number; porPeca: number; passou: boolean; bloqueia: boolean; itu: boolean }
+
+/** OP e medida acabada no topo dos passos Corte e Revisão, para conferir o lote e o sobremetal (Eduardo, 2026-12-22). */
+function ResumoOp({ op, itemManual, liga, medida }: {
+  op: OpMega; itemManual: { item_codigo: string; item_descricao: string; cliente: string }; liga: string; medida: Medida;
+}) {
+  return (
+    <section className="ficha" aria-label={`Conferência da OP ${op.numero}`}>
+      <h2>OP {op.numero}</h2>
+      <dl className="dados">
+        <div className="largo"><dt>Item</dt><dd>{op.item_codigo ?? (itemManual.item_codigo || "—")} · {op.item_descricao ?? (itemManual.item_descricao || "—")}</dd></div>
+        <div><dt>Medida acabada (mm)</dt><dd>{textoMedida(medida)}</dd></div>
+        <div><dt>Liga</dt><dd>{liga}</dd></div>
+        <div><dt>Quantidade da OP</dt><dd>{op.quantidade ?? "—"}</dd></div>
+        <div><dt>Cliente</dt><dd>{op.cliente ?? (itemManual.cliente || "—")}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+function AvisoLimite({ limite, disponivel }: { limite: Limite; disponivel: number }) {
+  if (!limite.passou) return <small className="dica">Este lote comporta até {nPecas(limite.cabem)} ({kg(disponivel)} kg ÷ {kg(limite.porPeca)} kg por peça).</small>;
+  return (
+    <small className="erro-campo" role="alert">
+      {limite.cabem ? `Este lote só comporta ${nPecas(limite.cabem)}` : "Este lote não comporta nenhuma peça"} ({kg(disponivel)} kg ÷ {kg(limite.porPeca)} kg por peça).
+      {limite.bloqueia ? " Diminua as peças e escolha outro lote para o restante." : limite.itu ? " Confira o peso antes de cortar." : " Acima disso, usa material reservado."}
+    </small>
+  );
+}
+
+function ItemCorteForm({ item, formato, acabada, bruta, limite, aoMudar, aoMudarPecas }: {
+  item: ItemCorte; formato: Formato; acabada: Medida; bruta: Medida; limite: Limite | null;
+  aoMudar: (p: Partial<ItemCorte>) => void; aoMudarPecas: (v: string) => void;
+}) {
   const l = item.lote;
   const b = item.bruto;
   return (
     <section className="painel-form" aria-label={`Corte do lote ${l.codigo}`}>
       <h2>{l.liga} {l.bitola} · {l.conteiner ?? "sem contêiner"} <span className="desc">({l.codigo})</span></h2>
+      <p className="medidas-corte">Peça acabada <strong>{textoMedida(acabada)}</strong> → corte <strong>{textoMedida(bruta)}</strong> mm</p>
       <fieldset className="formatos">
         <legend>Modo</legend>
         {(["CORTAR_RJ", "TRAZER_INTEIRA"] as Modo[]).map((m) => (
@@ -762,11 +880,13 @@ function ItemCorteForm({ item, formato, aoMudar, aoMudarPecas }: { item: ItemCor
       <div className="grade-form">
         <label>
           Quantidade de peças
-          <input inputMode="numeric" value={item.quantidade} onChange={(e) => aoMudarPecas(e.target.value)} required />
+          <input inputMode="numeric" value={item.quantidade} onChange={(e) => aoMudarPecas(e.target.value)} required aria-invalid={limite?.bloqueia || undefined} />
+          {limite && <AvisoLimite limite={limite} disponivel={l.disponivel_kg} />}
         </label>
         <label>
           <span className="rotulo">Sobremetal no comprimento (mm) <span className="sugerido">sugerido</span></span>
           <input inputMode="decimal" value={item.sobremetal_c} onChange={(e) => aoMudar({ sobremetal_c: e.target.value })} />
+          <small className="dica">Acabado {mm(acabada.comprimento)} mm; o RJ corta com {mm(bruta.comprimento)} mm.</small>
         </label>
         {formato === "RETANGULAR" && (
           <label>
@@ -818,17 +938,15 @@ function ItemCorteForm({ item, formato, aoMudar, aoMudarPecas }: { item: ItemCor
   );
 }
 
-function TabelaEfeitos({ efeitos }: { efeitos: Efeito[] }) {
-  const medidas = (e: Efeito) => {
-    const br = e.bruto;
-    return br.diametro ? `Ø ${br.diametro} × ${br.comprimento}` : `${br.espessura} × ${br.largura} × ${br.comprimento}`;
-  };
+function TabelaEfeitos({ efeitos, acabada }: { efeitos: Efeito[]; acabada: Medida }) {
+  const extra = (e: Efeito) => (e.bruto.comprimento && acabada.comprimento
+    ? `${mm(Math.round((e.bruto.comprimento - acabada.comprimento) * 100) / 100)} mm no comprimento` : null);
   const total = useMemo(() => efeitos.reduce((s, e) => s + (e.peso_previsto_kg ?? 0), 0), [efeitos]);
   return (
     <div className="tabela-rolagem">
       <table className="tabela">
         <thead>
-          <tr><th>Lote</th><th>Modo</th><th className="num">Peças</th><th>Bruto (mm)</th><th className="num">Peso previsto</th><th className="num">Sobremetal</th><th>Instrução para o RJ</th></tr>
+          <tr><th>Lote</th><th>Modo</th><th className="num">Peças</th><th>Medidas (mm)</th><th className="num">Peso previsto</th><th className="num">Sobremetal</th><th>Instrução para o RJ</th></tr>
         </thead>
         <tbody>
           {efeitos.map((e) => (
@@ -836,9 +954,9 @@ function TabelaEfeitos({ efeitos }: { efeitos: Efeito[] }) {
               <td><strong>{e.material}</strong><br /><span className="desc">{e.lote} · {e.conteiner ?? "—"}</span></td>
               <td>{e.modo === "CORTAR_RJ" ? "Cortar no RJ" : "Peça inteira"}</td>
               <td className="num">{e.quantidade}</td>
-              <td>{medidas(e)}</td>
+              <td>{textoMedida(e.bruto)}<br /><span className="desc">acabada {textoMedida(acabada)}</span></td>
               <td className="num"><strong>{e.peso_previsto_kg !== null ? `${kg(e.peso_previsto_kg)} kg` : "—"}</strong></td>
-              <td className="num">{pct(e.sobremetal_pct)}</td>
+              <td className="num">{pct(e.sobremetal_pct)}{extra(e) && <><br /><span className="desc">{extra(e)}</span></>}</td>
               <td>{e.instrucao}</td>
             </tr>
           ))}
@@ -852,8 +970,8 @@ function TabelaEfeitos({ efeitos }: { efeitos: Efeito[] }) {
 }
 
 /** Um grupo da sugestão (liga × bitola × comprimento × múltiplo): Itu (Estoque Mega + RJ em Itu) e RJ no Rio lado a lado. */
-function QuadroGrupo({ g, itens, aoMarcar, aoMudarKg, aoMudarPecas }: {
-  g: Grupo; itens: ItemCorte[]; aoMarcar: (l: LoteGrupo) => void; aoMudarKg: (id: number, v: string) => void; aoMudarPecas: (id: number, v: string) => void;
+function QuadroGrupo({ g, itens, limites, qtdOp, cabemNoLote, aoMarcar, aoMudarKg, aoMudarPecas }: {
+  g: Grupo; itens: ItemCorte[]; limites: Map<number, Limite | null>; qtdOp: number | null; cabemNoLote: (l: LoteGrupo) => number | null; aoMarcar: (l: LoteGrupo) => void; aoMudarKg: (id: number, v: string) => void; aoMudarPecas: (id: number, v: string) => void;
 }) {
   const ituLotes = g.estoques.ITU?.lotes ?? [];
   const rioLotes = g.estoques.RJ_NO_RIO?.lotes ?? [];
@@ -867,6 +985,8 @@ function QuadroGrupo({ g, itens, aoMarcar, aoMudarKg, aoMudarPecas }: {
 
   const linha = (l: LoteGrupo) => {
     const item = itens.find((i) => i.lote.id === l.id);
+    const cabe = cabemNoLote(l);
+    const limite = limites.get(l.id) ?? null;
     return (
       <li key={l.id}>
         <label className={item ? "escolha-lote marcada" : "escolha-lote"}>
@@ -882,7 +1002,8 @@ function QuadroGrupo({ g, itens, aoMarcar, aoMudarKg, aoMudarPecas }: {
             </span>
             <span className="linha2">{l.codigo}{l.estoque === "ESTOQUE_MEGA" && l.codigo_mega ? ` · código Mega ${l.codigo_mega}` : ""}</span>
           </span>
-          <span className="kg"><strong className="numero">{kg(l.disponivel_kg)} kg</strong><span className="desc">disponível</span></span>
+          <span className="kg"><strong className="numero">{kg(l.disponivel_kg)} kg</strong><span className="desc">disponível</span>
+            {cabe !== null && qtdOp !== null && cabe < qtdOp && <span className="desc cabe-parte">dá para {cabe} de {qtdOp} peças</span>}</span>
         </label>
         {item && (
           <div className="kg-uso-linha">
@@ -894,6 +1015,7 @@ function QuadroGrupo({ g, itens, aoMarcar, aoMudarKg, aoMudarPecas }: {
               kg a usar deste lote
               <input inputMode="decimal" className="campo-curto" value={item.kg_uso} onChange={(e) => aoMudarKg(l.id, e.target.value)} />
             </label>
+            {limite?.passou && <AvisoLimite limite={limite} disponivel={l.disponivel_kg} />}
           </div>
         )}
       </li>

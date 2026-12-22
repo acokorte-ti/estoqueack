@@ -22,20 +22,48 @@ def validar_quantidade_kg(kg: float, campo: str = "peso") -> Resultado:
     return r
 
 
+def pecas_que_cabem(kg: float, por_peca_kg: float, acabada_kg: float | None = None) -> int:
+    """Quantas peças saem de `kg` de material (peso previsto por peça, já com o sobremetal), para baixo.
+
+    Fim de lote (Eduardo, 2026-11-17): o que não chega a 1 peça com sobremetal, mas cobre a peça acabada, vale 1."""
+    if not por_peca_kg or por_peca_kg <= 0:
+        return 0
+    n = int(max(kg, 0.0) / por_peca_kg + EPS)
+    return 1 if n == 0 and acabada_kg is not None and kg > 0 and kg + EPS >= acabada_kg else n
+
+
 def validar_saldo(saldo_kg: float, reservado_outros_kg: float, solicitado_kg: float,
-                  peso_peca_kg: float | None = None, lote: str | None = None) -> Resultado:
+                  peso_peca_kg: float | None = None, lote: str | None = None,
+                  pecas: int | None = None) -> Resultado:
     """Saldo físico do lote menos reservas de outros destinos deve cobrir o solicitado.
 
     Com `peso_peca_kg` (pedido ao RJ, Eduardo 2026-11-17): saldo menor que o previsto, mas que cobre o peso da peça
     acabada sem sobremetal, só AVISA "o lote será consumido por inteiro" (Eduardo, 2026-11-19, pendências item 4:
     "o sistema deve apenas informar"; antes pedia "estou ciente") e a reserva fica com o saldo todo.
-    Continua ERRO se o saldo não cobrir nem a peça acabada [proposta, P39]."""
+    Continua ERRO se o saldo não cobrir nem a peça acabada [proposta, P39].
+
+    Com `pecas` (cortar no RJ) maior que 1, saldo menor que o previsto é ERRO e diz quantas peças o lote comporta
+    (Eduardo, 2026-12-22, OP com 8 peças num lote que dava 6): o pedido só promete o que o material dá, e o restante
+    sai de outro lote. O "consumido por inteiro" fica só para 1 peça (fim de lote)."""
     r = validar_quantidade_kg(solicitado_kg)
     if r.erros:
         return r
     # nunca negativo: reserva antiga maior que o saldo (ex.: depois de um ajuste) não "invade" mais que o lote
     disponivel = round(max(saldo_kg - max(reservado_outros_kg, 0), 0.0), 3)
-    if solicitado_kg > saldo_kg + EPS and peso_peca_kg is not None and saldo_kg + EPS >= peso_peca_kg:
+    if solicitado_kg > saldo_kg + EPS and pecas is not None and pecas > 1:
+        por_peca = solicitado_kg / pecas
+        cabem = min(pecas_que_cabem(saldo_kg, por_peca, peso_peca_kg / pecas if peso_peca_kg else None), pecas - 1)
+        nome = f"O lote {lote}" if lote else "O lote escolhido"
+        cada = f"{kg_br(por_peca)} por peça, já com o sobremetal"
+        resto = "a peça que falta" if pecas - cabem == 1 else f"as {pecas - cabem} que faltam"
+        r.adicionar("SALDO_INSUFICIENTE", Nivel.ERRO,
+                    f"{nome} tem {kg_br(saldo_kg)} e comporta só {cabem} das {pecas} peças ({cada}). Use no máximo "
+                    f"{cabem} deste lote e escolha outro lote para {resto}." if cabem else
+                    f"{nome} tem {kg_br(saldo_kg)} e não comporta nenhuma das {pecas} peças ({cada}). "
+                    "Escolha outro lote.",
+                    saldo_kg=saldo_kg, solicitado_kg=solicitado_kg, pecas=pecas, pecas_cabem=cabem,
+                    faltam=pecas - cabem, por_peca_kg=round(por_peca, 3))
+    elif solicitado_kg > saldo_kg + EPS and peso_peca_kg is not None and saldo_kg + EPS >= peso_peca_kg:
         r.adicionar("CONSUMO_LOTE_INTEIRO", Nivel.ALERTA,
                     f"O lote {lote or 'escolhido'} será consumido por inteiro ({kg_br(saldo_kg)}); previsto "
                     f"{kg_br(solicitado_kg)}.",

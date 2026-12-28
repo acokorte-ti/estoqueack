@@ -1332,7 +1332,7 @@ O Eduardo pediu: "todo dia então você atualiza com a mais recente". Enquanto a
 
 | Na planilha | Entra como | Condição |
 |---|---|---|
-| ESTOQUE 2026: baixa com OP | Baixa no lote do contêiner + material, ligada ao corte da OP quando ele existir sem baixa | A OP não tem nenhuma baixa no sistema, o corte dela não está aberto e o saldo do lote comporta |
+| ESTOQUE 2026: baixa com OP | Baixa no lote do contêiner + material, ligada ao corte da OP quando ele existir sem baixa. Se a OP da planilha não tem corte no lote, mas há **um único corte do mesmo lote e peso sem baixa**, vale a OP desse corte (OP digitada errada; a da planilha fica na justificativa) | A OP não tem nenhuma baixa no sistema, o corte dela não está aberto e o saldo do lote comporta |
 | Controle de Corte: OP que o sistema não tem | Solicitação com a situação da planilha; se já cortada, também o corte e o COP. Aberta = Fila RJ | O lote existe no sistema (ou entra junto) |
 | Cadastro de SA: linha com código | SA confirmado | A OP não tem SA no sistema e o **corte também veio da planilha** |
 | Estoque Geral: código do Mega novo | Item no catálogo (sem saldo; a entrada continua pela T15) | Liga e bitola reconhecidas |

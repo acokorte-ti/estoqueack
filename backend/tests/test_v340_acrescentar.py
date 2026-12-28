@@ -229,6 +229,36 @@ def test_mesma_baixa_com_outra_op_nao_duplica(base, tmp_path):  # noqa: F811
     assert _contar() == antes and [c["tipo"] for c in rel["conferir"]] == ["OP_DIFERENTE"]
 
 
+def test_op_errada_na_planilha_vale_a_do_corte_sem_baixa(base, tmp_path):  # noqa: F811
+    """Corte registrado no lote e sem a baixa; a planilha traz a baixa de mesmo peso com outra OP: é a do corte."""
+    from sqlalchemy import select
+
+    from app.carga import planilhas as P
+    from app.core.db import SessionLocal
+    from app.models import LiberacaoCorte, Movimento, SolicitacaoCorte
+    _planilhas(tmp_path)
+    _rodar(tmp_path)
+    with SessionLocal() as db:
+        lote = _lote(db, "CH33K", "33X105")
+        s = SolicitacaoCorte(op=100801, lote_id=lote.id, modo="TRAZER_INTEIRA", quantidade=1, formato="RETANGULAR",
+                             peso_previsto_kg=40, situacao="CONCLUIDA")
+        db.add(s)
+        db.flush()
+        db.add(LiberacaoCorte(solicitacao_id=s.id, lote_id=lote.id, pecas=1, peso_real_kg=40,
+                              data_corte=date(2026, 11, 12)))
+        db.commit()
+    _editar(tmp_path, P.ARQ_ESTOQUE, "ESTOQUE 2026", lambda ws: _baixar(ws, 100892, 40, 780))
+    rel = _atualizar(tmp_path)
+    assert [(b["op"], b["op_na_planilha"], b["kg"]) for b in rel["baixas"]] == [(100801, 100892, 40)]
+    with SessionLocal() as db:
+        m = db.scalars(select(Movimento).order_by(Movimento.id.desc())).first()
+        assert (m.op, float(m.kg)) == (100801, -40) and m.liberacao_id and "OP 100892" in m.justificativa
+        assert float(_lote(db, "CH33K", "33X105").saldo_kg) == 780
+    antes = _contar()
+    segunda = _atualizar(tmp_path)
+    assert _contar() == antes and segunda["baixas"] == [] and segunda["conferir"] == []
+
+
 def test_sa_so_entra_com_corte_da_planilha(base, tmp_path):  # noqa: F811
     """SA de sobra RETO cortada em Itu sem lançamento no sistema: entra na lista, não no cadastro. SA de OP ainda na
     Fila RJ: o sistema gera quando o COP fechar."""

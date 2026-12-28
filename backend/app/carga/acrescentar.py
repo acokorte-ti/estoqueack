@@ -40,6 +40,11 @@ class Baixa:
     mov: MovP
     liberacao_id: int | None = None
     solicitacao_id: int | None = None
+    op_corrigida: int | None = None      # OP do corte que estava sem baixa, quando a da planilha foi digitada errada
+
+    @property
+    def op(self) -> int | None:
+        return self.op_corrigida or self.mov.op
 
 
 @dataclass
@@ -116,9 +121,13 @@ def _baixas(db: Session, pl: Plano, d: Diferenca) -> None:
     """Baixa da ESTOQUE 2026 que não existe no sistema (mesmo lote + mesma OP)."""
     saiu: dict[tuple[int, int | None], float] = defaultdict(float)      # (lote, OP) → kg líquido que saiu
     por_op: dict[int, set[int]] = defaultdict(set)
+    corrigidas: dict[tuple[int, int], int] = {}        # (lote, OP da planilha) → OP certa, já lançada por aqui
     estorno_de = dict(db.execute(select(Movimento.id, Movimento.op).where(Movimento.op.is_not(None))).all())
-    for lote_id, tipo, kg, op, est in db.execute(select(Movimento.lote_id, Movimento.tipo, Movimento.kg, Movimento.op,
-                                                        Movimento.estorno_de_id)):
+    for lote_id, tipo, kg, op, est, ref in db.execute(select(
+            Movimento.lote_id, Movimento.tipo, Movimento.kg, Movimento.op, Movimento.estorno_de_id,
+            Movimento.origem_ref)):
+        if ref and ref.get("op_planilha"):
+            corrigidas[(lote_id, ref["op_planilha"])] = op
         op = op or estorno_de.get(est)
         if tipo not in TIPOS_BAIXA and not (tipo == "ESTORNO" and op):
             continue
@@ -127,7 +136,8 @@ def _baixas(db: Session, pl: Plano, d: Diferenca) -> None:
             por_op[op].add(lote_id)
     abertas = set(db.scalars(select(SolicitacaoCorte.op).where(SolicitacaoCorte.situacao.in_(ABERTAS))))
     lotes = {l.id: l for l in db.scalars(select(Lote).where(Lote.id.in_(set(d.lote_db.values()))))}
-    com_baixa = set(db.scalars(select(Movimento.liberacao_id).where(Movimento.liberacao_id.is_not(None))))
+    com_baixa = set(db.scalars(select(Movimento.liberacao_id).where(Movimento.liberacao_id.is_not(None),
+                                                                    Movimento.tipo.in_(TIPOS_BAIXA))))
     cortes: dict[int, list[LiberacaoCorte]] = defaultdict(list)       # OP → cortes sem a baixa do saldo
     for op, lib in db.execute(select(SolicitacaoCorte.op, LiberacaoCorte)
                               .join(LiberacaoCorte, LiberacaoCorte.solicitacao_id == SolicitacaoCorte.id)
@@ -146,11 +156,14 @@ def _baixas(db: Session, pl: Plano, d: Diferenca) -> None:
                 por_op_plano[m.op].append(m)
         livre, avisos = float(lote.saldo_kg), len(d.conferir)
         # baixas do lote que só o sistema tem: a mesma baixa pode estar lá com outra OP (digitada errada)
-        so_sistema = {op: kg for (l, op), kg in saiu.items() if l == lid and op not in por_op_plano and kg > TOL}
+        certas = {o for (l, _), o in corrigidas.items() if l == lid}
+        so_sistema = {op: kg for (l, op), kg in saiu.items()
+                      if l == lid and op not in por_op_plano and op not in certas and kg > TOL}
         for op, movs in por_op_plano.items():
             kg = round(-sum(m.kg for m in movs), 3)
             no_sistema = round(saiu.get((lid, op), 0.0), 3)
-            if abs(kg - no_sistema) <= TOL:
+            certa = corrigidas.get((lid, op))
+            if abs(kg - no_sistema) <= TOL or (certa and abs(kg - saiu.get((lid, certa), 0.0)) <= TOL):
                 continue
             dados = {"op": op, "lote": lote.codigo, "conteiner": lp.conteiner, "kg_planilha": kg,
                      "kg_sistema": no_sistema}
@@ -160,6 +173,13 @@ def _baixas(db: Session, pl: Plano, d: Diferenca) -> None:
             elif no_sistema > TOL:
                 d.aviso("PESO_DIFERENTE", f"OP {op}, {rotulo}: {kg:.1f} kg na planilha e {no_sistema:.1f} kg no "
                         "sistema.", **dados)
+            elif len(movs) == 1 and kg <= livre and not any(x.lote_id == lid for x in cortes[op]) and len(
+                    gemeo := [(o, x) for o, xs in cortes.items() for x in xs if o not in por_op_plano
+                              and x.lote_id == lid and abs(float(x.peso_real_kg) - kg) <= TOL]) == 1:
+                # corte já registrado no mesmo lote, com o mesmo peso e sem a baixa: é ele, com a OP errada na planilha
+                (certa, corte), livre = gemeo[0], livre - kg
+                d.baixas.append(Baixa(lid, lote.codigo, lp.conteiner, mat, movs[0], corte.id, corte.solicitacao_id,
+                                      op_corrigida=certa))
             elif (outra := next((o for o, k in so_sistema.items() if abs(k - kg) <= TOL), "")) != "":
                 d.aviso("OP_DIFERENTE", f"{rotulo}: a baixa de {kg:.1f} kg está na OP {op} na planilha e "
                         f"{f'na OP {outra}' if outra else 'sem OP'} no sistema.", **dados)
@@ -178,7 +198,8 @@ def _baixas(db: Session, pl: Plano, d: Diferenca) -> None:
                 lib = (libs[0].id, libs[0].solicitacao_id) if len(libs) == 1 else None
                 d.baixas += [Baixa(lid, lote.codigo, lp.conteiner, mat, m, *(lib or (None, None))) for m in movs]
         # o que sobra de diferença sem explicação: peso inicial mudado na planilha, ajuste feito no sistema…
-        so_no_sistema = sum(kg for (l, op), kg in saiu.items() if l == lid and op not in por_op_plano)
+        so_no_sistema = sum(kg for (l, op), kg in saiu.items()
+                            if l == lid and op not in por_op_plano and op not in certas)
         dif = round(livre - (lp.saldo - so_no_sistema), 3)
         if len(d.conferir) == avisos and abs(dif) > TOL:
             d.aviso("SALDO_DIFERENTE", f"{rotulo}: {livre:.1f} kg no sistema e {lp.saldo - so_no_sistema:.1f} kg pela "
@@ -403,14 +424,17 @@ def gravar(db: Session, pl: Plano, d: Diferenca, *, usuario_id: int | None,
 
     # baixas do RJ
     for b in sorted(saidas, key=lambda x: x.lote_id):
+        texto = (b.mov.justificativa or "").replace("Carga:", "Atualização:")
+        if b.op_corrigida:
+            texto += (f" (na planilha: OP {b.mov.op}; vale a OP {b.op_corrigida}, do corte de mesmo lote e peso que "
+                      "estava sem baixa)")
         lib = libs.get(id(b.mov.liberacao))
         lote = movimentos.lote_ou_404(db, b.lote_id, travar=True)
-        movimentos.lancar(db, lote, "SAIDA_CORTE_RJ", b.mov.kg, usuario_id=usuario_id, op=b.mov.op,
-                          documento=b.mov.documento, data_referencia=b.mov.data,
-                          justificativa=(b.mov.justificativa or "").replace("Carga:", "Atualização:") or None,
+        movimentos.lancar(db, lote, "SAIDA_CORTE_RJ", b.mov.kg, usuario_id=usuario_id, op=b.op,
+                          documento=b.mov.documento, data_referencia=b.mov.data, justificativa=texto[:500] or None,
                           liberacao_id=lib.id if lib else b.liberacao_id,
                           solicitacao_id=lib.solicitacao_id if lib else b.solicitacao_id,
-                          origem_ref=_ref(b.mov.origem))
+                          origem_ref=_ref(b.mov.origem) | ({"op_planilha": b.mov.op} if b.op_corrigida else {}))
 
     # SAs já cadastrados na planilha
     usados: set[int] = set()
@@ -447,7 +471,7 @@ def gravar(db: Session, pl: Plano, d: Diferenca, *, usuario_id: int | None,
     resumo = {"lotes": len(d.lotes), "baixas": len(d.baixas), "solicitacoes": len(d.solicitacoes), "sas": len(d.sas),
               "itens": len(d.itens), "kg_entrada": round(sum(lp.saldo for lp in d.lotes), 3),
               "kg_baixa": round(-sum(b.mov.kg for b in d.baixas), 3), "conferir": len(d.conferir),
-              "ops": sorted({b.mov.op for b in d.baixas} | {s.op for s in d.solicitacoes} |
+              "ops": sorted({b.op for b in d.baixas} | {s.op for s in d.solicitacoes} |
                             {s.linha.op for s in d.sas})}
     if not d.vazia:
         auditoria.registrar(db, "ATUALIZACAO_PLANILHAS", usuario_id=usuario_id, entidade="carga", entidade_id="T25",
@@ -463,8 +487,8 @@ def relatorio(pl: Plano, d: Diferenca) -> dict[str, Any]:
     return {
         "lotes": [lote(lp) for lp in d.lotes],
         "aguardando_conferencia": {ct: [lote(lp) for lp in lps] for ct, lps in sorted(d.aguardando.items())},
-        "baixas": [{"op": b.mov.op, "lote": b.lote, "conteiner": b.conteiner, "material": b.material,
-                    "kg": -b.mov.kg, "data": b.mov.data.isoformat() if b.mov.data else None,
+        "baixas": [{"op": b.op, "op_na_planilha": b.mov.op, "lote": b.lote, "conteiner": b.conteiner,
+                    "material": b.material, "kg": -b.mov.kg, "data": b.mov.data.isoformat() if b.mov.data else None,
                     "corte_no_sistema": b.liberacao_id is not None} for b in d.baixas],
         "solicitacoes": [{"op": s.op, "cliente": s.cliente, "conteiner": s.lote.conteiner,
                           "material": _descricao(pl, s.lote), "pecas": s.quantidade, "situacao": s.situacao,

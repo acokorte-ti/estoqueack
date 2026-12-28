@@ -1004,14 +1004,18 @@ def test_op_de_outro_conteiner_em_lote_com_corte_aberto(base, tmp_path):  # noqa
     assert rel["baixas"] == [] and "OP_SEM_CORTE" in _tipos(rel) and _saldo() == 820
 
 
-def test_baixa_digitada_dias_depois_da_contagem(carga):
-    from app.models import Movimento
-    from app.services import operacoes
+def _contagem(kg, dia):
+    """Ajuste de inventário do CH33K num dia passado: já nasce com a data, porque movimento gravado não muda."""
+    from app.services import movimentos
     with _db() as db:
-        l = _lote(db, "CH33K", "33X105")
-        operacoes.ajustar(db, l.id, 780, "contagem", usuario=_usuario(db), ip=None)
-        db.query(Movimento).filter_by(tipo="AJUSTE_INVENTARIO", lote_id=l.id).one().data_referencia = date(2026, 11, 11)
+        l = movimentos.lote_ou_404(db, _lote(db, "CH33K", "33X105").id, travar=True)
+        movimentos.lancar(db, l, "AJUSTE_INVENTARIO", kg - float(l.saldo_kg), usuario_id=_usuario(db).id,
+                          justificativa="contagem", data_referencia=dia)
         db.commit()
+
+
+def test_baixa_digitada_dias_depois_da_contagem(carga):
+    _contagem(780, date(2026, 11, 11))
     _corte(carga, lambda ws: _cortada(ws, 100800, 40))
     _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
     rel = _atualizar(carga)
@@ -1258,13 +1262,7 @@ def test_op_errada_em_conteiner_novo(carga):
 
 @pytest.mark.parametrize("contado, segura", [(779, True), (781.5, True), (783, True), (790, False)])
 def test_contagem_que_nao_fecha_no_quilo(carga, contado, segura):
-    from app.models import Movimento
-    from app.services import operacoes
-    with _db() as db:
-        l = _lote(db, "CH33K", "33X105")
-        operacoes.ajustar(db, l.id, contado, "contagem", usuario=_usuario(db), ip=None)
-        db.query(Movimento).filter_by(tipo="AJUSTE_INVENTARIO", lote_id=l.id).one().data_referencia = date(2026, 11, 14)
-        db.commit()
+    _contagem(contado, date(2026, 11, 14))
     _corte(carga, lambda ws: _cortada(ws, 100800, 40))
     _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
     rel = _atualizar(carga)

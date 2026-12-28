@@ -6,6 +6,7 @@ Toda linha lida guarda a origem {arquivo, aba, linha}.
 """
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -334,6 +335,12 @@ def ler_corte(pasta: Path, planilha1_linhas: set[int] | None = None) -> list[Lin
     return out
 
 
+def _conteiner(v) -> str | None:
+    """Código do contêiner em maiúsculas; "CH 33K" digitado com espaço é o CH33K."""
+    ct = (_texto(v) or "").upper()
+    return (re.sub(r"\s+", "", ct) if re.fullmatch(r"CH\s+\d+[A-Z]{0,3}", ct) else ct) or None
+
+
 def _linhas_corte(ws, nomes: dict[str, str], so_linhas: set[int] | None) -> list[LinhaCorte]:
     r0, col = _cabecalho(ws, nomes, ARQ_CORTE, range(1, 8))
     out = []
@@ -348,7 +355,7 @@ def _linhas_corte(ws, nomes: dict[str, str], so_linhas: set[int] | None) -> list
         proc = _autor_fora(info_cel.comment.text) if info_cel.comment else None
         out.append(LinhaCorte(
             r, _data(v["data"]), _int(v["op"]), _texto(v["op"]), _int(v["item"]), _texto(v["medida"]),
-            _int(v["qtd"]), _texto(v["mp"]), _texto(v["ct"]).upper() if _texto(v["ct"]) else None, _num(v["peso"]),
+            _int(v["qtd"]), _texto(v["mp"]), _conteiner(v["ct"]), _num(v["peso"]),
             _texto(v["peso"]), _texto(v["cliente"]), _texto(v["info"]), proc, _data(v["prazo"]), _int(v["cortadas"]),
             _data(v["lib"]), _texto(v["obs"]), _num(v["peso2"]), v["feita"] is True, v["receb"] is True,
             _texto(v["status"]), ref(ARQ_CORTE, ws.title, r)))
@@ -380,6 +387,7 @@ class LinhaSa:
     origem: dict[str, Any]
 
 
+log = logging.getLogger("carga")
 ABAS_SA = tuple(str(a) for a in range(2016, 2026))
 COLS_SA = {"data": "DATA", "op": "OP", "cliente": "CLIENTE", "item": "COD. ITEM", "material": "MATERIAL",
            "dimensao": "DIMENSÃO", "origem": "ORIGEM", "qtde": "QTDE", "peso": "PESO",
@@ -392,9 +400,15 @@ def ler_sa(pasta: Path) -> list[LinhaSa]:
     faltam = [a for a in ABAS_SA if a not in wb.sheetnames]
     if faltam:
         raise EstruturaMudou(f"{ARQ_SA}: abas faltando: {', '.join(faltam)}")
-    out = []
-    for aba in ABAS_SA:
+    out, vistas = [], set()
+    # a aba do ano novo entra sozinha: só as que já existem são exigidas. Ainda vazia, fica de fora; linha copiada da
+    # aba do ano anterior não conta duas vezes
+    for aba in [*ABAS_SA, *(a for a in wb.sheetnames if re.fullmatch(r"20\d\d", a.strip()) and a not in ABAS_SA)]:
         ws = wb[aba]
+        nova, da_aba = aba not in ABAS_SA, set()
+        if nova and not any(c is not None for linha in ws.iter_rows(min_row=2, values_only=True) for c in linha):
+            log.warning("%s: aba %s vazia, fora da leitura", ARQ_SA, aba)
+            continue
         r0, col = _cabecalho(ws, COLS_SA, ARQ_SA)
         usadas = set(col.values())
         extras_cols = {c.column: _texto(c.value) for c in ws[r0] if c.value is not None and c.column not in usadas}
@@ -402,6 +416,11 @@ def ler_sa(pasta: Path) -> list[LinhaSa]:
             v = {k: ws.cell(r, c).value for k, c in col.items()}
             if v["op"] is None and v["sa"] is None and v["item"] is None:
                 continue
+            chave = tuple(_texto(v[k]) for k in ("data", "op", "item", "sa", "qtde", "peso", "origem"))
+            if nova and chave in vistas:
+                log.warning("%s: linha %s da aba %s repetida de outra aba, fora da leitura", ARQ_SA, r, aba)
+                continue
+            da_aba.add(chave)
             ex = {nome: ws.cell(r, c).value for c, nome in extras_cols.items() if ws.cell(r, c).value is not None}
             ex = {k: (x.isoformat() if isinstance(x, date | datetime) else x) for k, x in ex.items()}
             sat = _texto(v["sa"])
@@ -412,4 +431,5 @@ def ler_sa(pasta: Path) -> list[LinhaSa]:
                 (int(m.group(1)) if sat and (m := re.match(r"\s*(\d{3,7})", sat)) else None), sat,
                 _texto(v["desc"]), _texto(_int(v["ncm"]) or v["ncm"]), _texto(v["icms"]), _texto(v["ipi"]),
                 _texto(_int(v["pedido"]) or v["pedido"]), ex, ref(ARQ_SA, aba, r)))
+        vistas |= da_aba
     return out

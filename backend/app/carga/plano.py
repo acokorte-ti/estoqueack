@@ -139,6 +139,7 @@ class LibP:
     cop: int | None
     situacao_item: str | None          # EM_TRANSITO | RECEBIDO | None (fora de COP)
     origem: dict[str, Any] | None = None
+    previsto: bool = False             # sem PESO2 nem consumo na ESTOQUE 2026: o peso é o previsto (coluna PESO)
 
 
 @dataclass
@@ -197,6 +198,10 @@ class Plano:
     conferencias: list[dict[str, Any]] = field(default_factory=list)
     contagens: dict[str, Any] = field(default_factory=dict)
     data_mega: str | None = None
+
+    # linhas do Controle de Corte que não viram pedido (sem OP ou sem lote), para a atualização diária avisar
+    linhas_sem_pedido: list[tuple[str, P.LinhaCorte]] = field(default_factory=list)
+    hoje: date | None = None
 
     def pend(self, tipo: str, gravidade: str, descricao: str, origem=None, sugestao=None) -> None:
         self.pendencias.append(Pendencia(tipo, gravidade, descricao, origem, sugestao))
@@ -332,6 +337,7 @@ def montar(ctx: Contexto, estoque: list[P.LinhaEstoque2026], historico: list[dic
     global _MESMA_LINHA
     _MESMA_LINHA = ctx.mesma_linha
     pl = Plano(data_mega=ctx.data_mega)
+    pl.hoje = ctx.hoje
     geral = _descricao_com_erro(pl, ctx, geral)
     # v3.11 §10.9: correções respondidas (arquivo --correcoes) antes de tudo; a planilha não muda (vai para a nota)
     corte = C.aplicar_corte_planilha1(pl, ctx.correcoes, corte)
@@ -1047,6 +1053,7 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
         if not c.op:
             pl.pend("CORTE_SEM_OP", "BLOQUEIA", f"Controle de Corte linha {c.linha}: sem OP (\"{c.op_texto}\").",
                     c.origem)
+            pl.linhas_sem_pedido.append(("LINHA_SEM_OP", c))
             continue
         cand = idx.get((c.conteiner, chave_familia(c.mp or "")), [])
         if not cand:
@@ -1059,6 +1066,7 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
         if not cand:
             pl.pend("SOLICITACAO_SEM_LOTE", "BLOQUEIA", f"OP {c.op}: material {c.mp} / {c.conteiner} não encontrado "
                     "nos lotes (ESTOQUE 2026 nem HISTORICO). Linha não importada.", c.origem)
+            pl.linhas_sem_pedido.append(("LINHA_SEM_LOTE", c))
             continue
         lote = _da_liga(pl, cand, c.mp or "")
         it = pl.itens[lote.item]
@@ -1092,6 +1100,7 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
             pecas = c.pecas_cortadas or qtd
             movs = consumo_por_ct_op.get((lote.conteiner, c.op), [])
             peso = c.peso2 if c.peso2 and c.peso2 > 0 else round(sum(-m.kg for m in movs), 3) or (c.peso or 0)
+            previsto = not (c.peso2 and c.peso2 > 0) and round(sum(-m.kg for m in movs), 3) == 0
             # B07 (P33): a mesma OP consumida em outro contêiner da ESTOQUE 2026 (mesma liga, contêiner que não
             # aparece em outra linha do Controle de Corte dessa OP) → o corte é dividido como a ESTOQUE 2026 mostra
             fam_liga = chave_familia(c.mp or "")[0]
@@ -1129,7 +1138,7 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
                 for (lp, kg, ms), pc in zip(partes, _pecas_divididas(pecas, [k for _, k, _ in partes]), strict=True):
                     lib = LibP(lp, pc, round(kg, 3), c.data_liberacao or c.data or ctx.hoje, ncop,
                                ("RECEBIDO" if c.recebido else "EM_TRANSITO") if c.liberacao_feita and ncop else None,
-                               c.origem)
+                               c.origem, previsto)
                     s.liberacoes.append(lib)
                     for m in ms:
                         if m.liberacao is None:

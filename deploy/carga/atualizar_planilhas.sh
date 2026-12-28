@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Atualização diária pelas 4 planilhas: só acrescenta o que falta (spec v3.36 §10.10). Roda no PC do Eduardo (Git Bash)
+# Atualização diária pelas 4 planilhas: só acrescenta o que falta (spec v3.37 §10.10). Roda no PC do Eduardo (Git Bash)
 # e usa UMA conexão SSH.
 #   deploy/carga/atualizar_planilhas.sh ../planilhas/2026-12-28              lista do que entraria (não grava)
 #   deploy/carga/atualizar_planilhas.sh ../planilhas/2026-12-28 --gravar     backup e gravação
@@ -16,7 +16,13 @@ if [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then
   # o HOME do Git Bash pode ser a unidade de rede (U:); a configuração do ssh fica no perfil do Windows
   SSH=/c/Windows/System32/OpenSSH/ssh.exe; CFG=(-F "$(cygpath -w "${USERPROFILE:-$HOME}/.ssh/config")")
 fi
-LIBERADOS=$(sed 's/#.*//' "$CARGA/conteineres_liberados.txt" 2>/dev/null | tr -d ' \r' | grep -E '^[A-Za-z0-9]+$' | paste -sd, - || true)
+# um por linha ou separados por vírgula, ";" ou TAB; "CH 13EA" vale CH13EA. O que não for código para tudo
+LIBERADOS=$(sed 's/^\xEF\xBB\xBF//; s/#.*//' "$CARGA/conteineres_liberados.txt" 2>/dev/null | tr ',;\t' '\n\n\n' \
+  | tr -d ' \r' | tr '[:lower:]' '[:upper:]' | sed '/^$/d' || true)
+if [ -n "$LIBERADOS" ] && RUIM=$(grep -vE '^[0-9A-Z]{1,8}$' <<<"$LIBERADOS"); then
+  echo "conteineres_liberados.txt: código de contêiner inválido: $RUIM" >&2; exit 1
+fi
+LIBERADOS=$(paste -sd, - <<<"$LIBERADOS")
 
 mkdir -p "$CARGA/relatorios"
 SAIDA="$CARGA/relatorios/atualizacao_$(date +%Y%m%d_%H%M%S)_$([ $GRAVAR = sim ] && echo gravada || echo previa).json"

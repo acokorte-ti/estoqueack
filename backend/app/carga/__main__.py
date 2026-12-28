@@ -5,7 +5,7 @@ Prévia (não grava nada; gera o relatório):
 Importar (limpa os dados operacionais e recarrega):
     python -m app.carga --pasta /carga/planilhas --saida /carga/relatorios --importar --limpar
 
-Atualização diária (spec v3.36 §10.10; só acrescenta o que falta, nunca apaga; sem --importar é só a lista):
+Atualização diária (spec v3.37 §10.10; só acrescenta o que falta, nunca apaga; sem --importar é só a lista):
     python -m app.carga --pasta … --saida … --correcoes … --acrescentar [--conteineres CH01AA,CH02BB] [--importar]
 
 Em produção (APP_ENV=prod) a limpeza exige também --confirmo-producao.
@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import func, select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError
 
 from app.core.config import get_config
 from app.core.db import SessionLocal
@@ -92,7 +92,7 @@ def _acrescentar(db, pl: plano.Plano, a: argparse.Namespace, carimbo: str) -> in
     if a.importar:
         try:
             acrescentar.travar(db)
-        except OperationalError as e:                 # impasse com um lançamento no mesmo instante
+        except DBAPIError as e:                       # impasse com um lançamento no mesmo instante
             db.rollback()
             log.error("Atualização recusada, nada gravado: %s", e)
             return 5
@@ -103,7 +103,7 @@ def _acrescentar(db, pl: plano.Plano, a: argparse.Namespace, carimbo: str) -> in
         try:
             rel["resumo"] = acrescentar.gravar(db, pl, d, usuario_id=u.id if u else None, limite=a.limite)
             rel["gravado"] = True
-        except (gravar.CargaRecusada, ErroNegocio, OperationalError) as e:
+        except (gravar.CargaRecusada, ErroNegocio, DBAPIError) as e:
             db.rollback()
             log.error("Atualização recusada, nada gravado: %s", e)
             return 5

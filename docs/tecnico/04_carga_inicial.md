@@ -101,3 +101,20 @@ docker compose exec -T api python -m app.carga --pasta /tmp/carga/planilhas --sa
     --correcoes /tmp/carga/correcoes_carga.json
 ```
 
+## 6. Atualização diária: só acrescenta (spec v3.35 §10.10, 2026-12-28)
+
+Código: `app/carga/acrescentar.py` (`comparar` só lê, `gravar` lança o que falta). Usa o mesmo `plano.montar` da carga, com o `--correcoes`. **Não usar `--importar --limpar` para isso:** a recarga apaga os lançamentos feitos no sistema.
+
+```bash
+# lista do que entraria (não grava); o resultado sai em atualizacao_previa_<data>.json
+docker compose exec -T api python -m app.carga --pasta /tmp/carga/planilhas --saida /tmp/carga/relatorios \
+    --correcoes /tmp/carga/correcoes_carga.json --sem-conferir-ops --acrescentar
+# gravar, com os contêineres novos já conferidos (atualizacao_gravada_<data>.json)
+docker compose exec -T api python -m app.carga … --acrescentar --conteineres CH01AA,CH02BB --importar
+```
+
+- **No dia a dia**, do PC do Eduardo: `deploy/carga/atualizar_planilhas.sh ../planilhas/<data>` (lista) e, com `--gravar`, backup e gravação, numa conexão SSH só. Contêineres já conferidos: `../carga/conteineres_liberados.txt`, um por linha. O resultado fica em `../carga/relatorios/atualizacao_<data>_<previa|gravada>.json`.
+- Casa a linha da ESTOQUE 2026 com o lote por contêiner + liga × bitola; a baixa, por lote + OP. Se a baixa de mesmo peso já está no lote com outra OP, é `OP_DIFERENTE` e não entra (evita duplicar a OP digitada errada).
+- JSON: `lotes`, `baixas`, `solicitacoes`, `sas`, `itens` (o que entra), `aguardando_conferencia` (contêiner novo não liberado), `conferir` e `em_andamento`.
+- Saída 5 = recusada, nada gravado (mais de `--limite` lançamentos ou saldo que ficaria negativo). Fazer o backup antes de gravar.
+- Movimento e lote que entram por aqui têm `origem_ref` com arquivo, linha e `atualizacao` (data): contam como carga (correção por ajuste, T18).

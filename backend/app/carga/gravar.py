@@ -35,6 +35,15 @@ class CargaRecusada(Exception):
     pass
 
 
+def numero_nf(extras: dict[str, Any]) -> str | None:
+    """Número da NF de transferência (coluna "NF FIOCERTO/MEDIO VALE" da planilha de SA)."""
+    for k, v in extras.items():
+        ku = str(k).upper()
+        if ("FIOCERTO" in ku or "MEDIO VALE" in ku) and "TRANSF" not in ku and v not in (None, "", "-"):
+            return str(int(v)) if isinstance(v, int | float) else str(v).strip()[:20]
+    return None
+
+
 def base_vazia(db: Session) -> bool:
     return not db.scalar(select(func.count(Lote.id))) and not db.scalar(select(func.count(SolicitacaoCorte.id)))
 
@@ -230,15 +239,11 @@ def gravar(db: Session, pl: Plano, *, usuario_id: int | None, arquivos: dict[str
     usados: set[int] = set()
 
     def _nf(extras: dict) -> NfTransferencia | None:
-        for k, v in extras.items():
-            ku = str(k).upper()
-            if ("FIOCERTO" in ku or "MEDIO VALE" in ku) and "TRANSF" not in ku and v not in (None, "", "-"):
-                num = str(int(v)) if isinstance(v, int | float) else str(v).strip()[:20]
-                if num not in nfs:
-                    nfs[num] = NfTransferencia(numero=num, emitente=EMITENTE_CARGA)
-                    db.add(nfs[num])
-                return nfs[num]
-        return None
+        num = numero_nf(extras)
+        if num and num not in nfs:
+            nfs[num] = NfTransferencia(numero=num, emitente=EMITENTE_CARGA)
+            db.add(nfs[num])
+        return nfs.get(num) if num else None
     for sp in pl.sas:
         x = sp.linha
         dt = x.data if x.data and x.data.year >= 2010 else date(int(x.origem["aba"]), 1, 1)

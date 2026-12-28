@@ -5,11 +5,15 @@ Prévia (não grava nada; gera o relatório):
 Importar (limpa os dados operacionais e recarrega):
     python -m app.carga --pasta /carga/planilhas --saida /carga/relatorios --importar --limpar
 
+Atualização diária (spec v3.35 §10.10; só acrescenta o que falta, nunca apaga; sem --importar é só a lista):
+    python -m app.carga --pasta … --saida … --correcoes … --acrescentar [--conteineres CH01AA,CH02BB] [--importar]
+
 Em produção (APP_ENV=prod) a limpeza exige também --confirmo-producao.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 import time
@@ -23,8 +27,9 @@ from app.core.db import SessionLocal
 from app.integrations.mega import fabrica
 from app.models import Auditoria, Liga, Lote, MegaSaldo, Usuario
 from app.services import estoque
+from app.services.base import ErroNegocio
 
-from . import gravar, planilhas, plano, relatorio
+from . import acrescentar, gravar, planilhas, plano, relatorio
 
 log = logging.getLogger("estoqueack.carga")
 
@@ -81,6 +86,28 @@ def correcoes_manuais(db) -> int:
                                                             Auditoria.quando >= desde)) or 0
 
 
+def _acrescentar(db, pl: plano.Plano, a: argparse.Namespace, carimbo: str) -> int:
+    """§10.10: compara as planilhas com o sistema e, com --importar, lança só o que falta. O resultado sai em JSON."""
+    d = acrescentar.comparar(db, pl, set((a.conteineres or "").split(",")) - {""})
+    rel = {"quando": carimbo, "gravado": False, **acrescentar.relatorio(pl, d)}
+    if a.importar and not d.vazia:
+        u = db.scalar(select(Usuario).where(Usuario.login == a.usuario))
+        try:
+            rel["resumo"] = acrescentar.gravar(db, pl, d, usuario_id=u.id if u else None, limite=a.limite)
+            db.commit()
+            rel["gravado"] = True
+        except (gravar.CargaRecusada, ErroNegocio) as e:
+            db.rollback()
+            log.error("Atualização recusada, nada gravado: %s", e)
+            return 5
+    p = a.saida / f"atualizacao_{'gravada' if rel['gravado'] else 'previa'}_{carimbo}.json"
+    p.write_text(json.dumps(rel, ensure_ascii=False, indent=1), encoding="utf-8")
+    log.info("%s: %d lotes, %d baixas, %d solicitações, %d SAs, %d itens novos; %d contêiner(es) aguardando "
+             "conferência; %d ponto(s) a conferir · %s", "gravado" if rel["gravado"] else "nada gravado", len(d.lotes),
+             len(d.baixas), len(d.solicitacoes), len(d.sas), len(d.itens), len(d.aguardando), len(d.conferir), p)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(prog="python -m app.carga", description="Carga inicial das planilhas (T25)")
@@ -92,7 +119,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sem-conferir-ops", action="store_true", help="Não consulta as OPs no Mega")
     ap.add_argument("--correcoes", type=Path, help="JSON com as correções respondidas (fora do repositório)")
     ap.add_argument("--usuario", default="eduardo.macedo", help="Login gravado como autor da carga")
+    ap.add_argument("--acrescentar", action="store_true", help="Só acrescenta o que falta; não apaga nada (§10.10)")
+    ap.add_argument("--conteineres", help="Contêineres novos já conferidos, separados por vírgula (--acrescentar)")
+    ap.add_argument("--limite", type=int, default=acrescentar.LIMITE_NOVOS,
+                    help="Máximo de baixas + solicitações + SAs numa atualização")
     a = ap.parse_args(argv)
+    if a.acrescentar and a.limpar:
+        ap.error("--acrescentar nunca apaga: não combina com --limpar")
     cfg = get_config()
     t0 = time.time()
     try:
@@ -103,7 +136,6 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     correcoes = {}
     if a.correcoes:
-        import json
         try:
             correcoes = json.loads(a.correcoes.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
@@ -121,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     with SessionLocal() as db:
         pl = plano.montar(contexto(db, not a.sem_conferir_ops, correcoes), est, hist, geral, corte, sas)
         log.info("plano: %s", pl.contagens)
+        if a.acrescentar:
+            return _acrescentar(db, pl, a, carimbo)
         n_corr = correcoes_manuais(db)
         if n_corr:
             log.warning("ATENÇÃO: %d correção(ões) manual(is) de lote feitas na T27 (Admin) desde a última carga "

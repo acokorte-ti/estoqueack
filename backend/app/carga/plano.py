@@ -101,6 +101,7 @@ class MovP:
     justificativa: str | None = None
     origem: dict[str, Any] | None = None
     liberacao: LibP | None = None
+    ops: tuple[int, ...] = ()           # todas as OPs do comentário da célula, quando há mais de uma
 
 
 @dataclass
@@ -223,6 +224,13 @@ def chave_familia(desc: str) -> tuple:
     m = medida(desc)
     liga = FAMILIA.get(m.liga, m.liga)
     return chave_item(liga, m)[1:]
+
+
+def _da_liga(pl: Plano, cand: list[LoteP], desc: str) -> LoteP:
+    """Duas linhas da mesma família no contêiner (H13 e 1.2344 55X610): vale a da liga escrita; sem ela, a primeira."""
+    liga = medida(desc).liga
+    return next((l for l in cand if pl.itens[l.item].liga == liga and
+                 (l.conteiner, l.estoque) == (cand[0].conteiner, cand[0].estoque)), cand[0])
 
 
 # liga → liga do grupo (§1.4 item 5: 1.2344 = H13, 1.2379 = D2 e as equivalências sem MOD da T22). `montar` troca
@@ -524,6 +532,7 @@ def _lotes_rj_no_rio(pl: Plano, ctx: Contexto, estoque: list[P.LinhaEstoque2026]
             if c.origem.get("celula") in pl.consumo_corrigido:
                 extra += f" ({pl.consumo_corrigido[c.origem['celula']]})"
             lote.movimentos.append(MovP("SAIDA_CORTE_RJ", -c.kg, op=op, data=_data_consumo(c.dia_mes, ctx.hoje),
+                                        ops=tuple(c.ops) if len(c.ops) > 1 else (),
                                         documento=(c.comentario or "")[:60] or None,
                                         justificativa=("Carga: consumo da planilha" + extra)[:500], origem=c.origem))
         if lote.saldo < -0.001:
@@ -1051,7 +1060,7 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
             pl.pend("SOLICITACAO_SEM_LOTE", "BLOQUEIA", f"OP {c.op}: material {c.mp} / {c.conteiner} não encontrado "
                     "nos lotes (ESTOQUE 2026 nem HISTORICO). Linha não importada.", c.origem)
             continue
-        lote = cand[0]
+        lote = _da_liga(pl, cand, c.mp or "")
         it = pl.itens[lote.item]
         dens = ctx.ligas.get(it.liga) or pl.ligas_novas.get(it.liga) or 7.85
         modo = "TRAZER_INTEIRA" if (c.instrucao or "").upper().startswith("TRAZER") else "CORTAR_RJ"
@@ -1167,8 +1176,9 @@ def _sas(pl: Plano, sas: list[P.LinhaSa], idx: dict[tuple, list[LoteP]]) -> None
             itens_por_sa[x.sa_codigo].add(x.item)
         lote = None
         if x.origem_ct and x.material:
-            cand = idx.get((x.origem_ct, chave_familia(f"{x.material} {x.dimensao or ''}")), [])
-            lote = cand[0] if cand else None
+            material = f"{x.material} {x.dimensao or ''}"
+            cand = idx.get((x.origem_ct, chave_familia(material)), [])
+            lote = _da_liga(pl, cand, material) if cand else None
         pl.sas.append(SaP(x, lote, sol_por.get((x.op, x.origem_ct))))
     for cod, itens in itens_por_sa.items():
         if len(itens) > 1:

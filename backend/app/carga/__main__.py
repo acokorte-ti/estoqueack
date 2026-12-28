@@ -5,7 +5,7 @@ Prévia (não grava nada; gera o relatório):
 Importar (limpa os dados operacionais e recarrega):
     python -m app.carga --pasta /carga/planilhas --saida /carga/relatorios --importar --limpar
 
-Atualização diária (spec v3.35 §10.10; só acrescenta o que falta, nunca apaga; sem --importar é só a lista):
+Atualização diária (spec v3.36 §10.10; só acrescenta o que falta, nunca apaga; sem --importar é só a lista):
     python -m app.carga --pasta … --saida … --correcoes … --acrescentar [--conteineres CH01AA,CH02BB] [--importar]
 
 Em produção (APP_ENV=prod) a limpeza exige também --confirmo-producao.
@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_config
 from app.core.db import SessionLocal
@@ -88,20 +89,28 @@ def correcoes_manuais(db) -> int:
 
 def _acrescentar(db, pl: plano.Plano, a: argparse.Namespace, carimbo: str) -> int:
     """§10.10: compara as planilhas com o sistema e, com --importar, lança só o que falta. O resultado sai em JSON."""
+    if a.importar:
+        try:
+            acrescentar.travar(db)
+        except OperationalError as e:                 # impasse com um lançamento no mesmo instante
+            db.rollback()
+            log.error("Atualização recusada, nada gravado: %s", e)
+            return 5
     d = acrescentar.comparar(db, pl, set((a.conteineres or "").split(",")) - {""})
     rel = {"quando": carimbo, "gravado": False, **acrescentar.relatorio(pl, d)}
     if a.importar and not d.vazia:
         u = db.scalar(select(Usuario).where(Usuario.login == a.usuario))
         try:
             rel["resumo"] = acrescentar.gravar(db, pl, d, usuario_id=u.id if u else None, limite=a.limite)
-            db.commit()
             rel["gravado"] = True
-        except (gravar.CargaRecusada, ErroNegocio) as e:
+        except (gravar.CargaRecusada, ErroNegocio, OperationalError) as e:
             db.rollback()
             log.error("Atualização recusada, nada gravado: %s", e)
             return 5
     p = a.saida / f"atualizacao_{'gravada' if rel['gravado'] else 'previa'}_{carimbo}.json"
     p.write_text(json.dumps(rel, ensure_ascii=False, indent=1), encoding="utf-8")
+    if rel["gravado"]:
+        db.commit()                                   # por último: erro no relatório não deixa gravação sem resposta
     log.info("%s: %d lotes, %d baixas, %d solicitações, %d SAs, %d itens novos; %d contêiner(es) aguardando "
              "conferência; %d ponto(s) a conferir · %s", "gravado" if rel["gravado"] else "nada gravado", len(d.lotes),
              len(d.baixas), len(d.solicitacoes), len(d.sas), len(d.itens), len(d.aguardando), len(d.conferir), p)

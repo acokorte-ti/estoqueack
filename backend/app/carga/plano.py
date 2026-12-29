@@ -139,7 +139,8 @@ class LibP:
     cop: int | None
     situacao_item: str | None          # EM_TRANSITO | RECEBIDO | None (fora de COP)
     origem: dict[str, Any] | None = None
-    previsto: bool = False             # sem PESO2 nem consumo na ESTOQUE 2026: o peso é o previsto (coluna PESO)
+    # sem o peso real: sem PESO2 e sem consumo na ESTOQUE 2026 (ou com mais de uma linha da OP para o mesmo consumo)
+    previsto: bool = False
 
 
 @dataclass
@@ -1049,6 +1050,9 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
         if x.op and x.origem_ct:
             sa_por_op[x.op].append(x)
     sem_cop: list[int] = []
+    # OP com mais de uma linha cortada no mesmo contêiner: a soma das baixas da OP não é o peso de cada linha
+    cortadas = Counter((c.op, c.conteiner) for c in corte if c.op and (c.pecas_cortadas or c.liberacao_feita)
+                       and "CANCELAD" not in (c.observacao or "").upper())
     for c in corte:
         if not c.op:
             pl.pend("CORTE_SEM_OP", "BLOQUEIA", f"Controle de Corte linha {c.linha}: sem OP (\"{c.op_texto}\").",
@@ -1100,7 +1104,8 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
             pecas = c.pecas_cortadas or qtd
             movs = consumo_por_ct_op.get((lote.conteiner, c.op), [])
             peso = c.peso2 if c.peso2 and c.peso2 > 0 else round(sum(-m.kg for m in movs), 3) or (c.peso or 0)
-            previsto = not (c.peso2 and c.peso2 > 0) and round(sum(-m.kg for m in movs), 3) == 0
+            varias = cortadas[(c.op, c.conteiner)] > (0 if sit == "CANCELADA" else 1)
+            previsto = not (c.peso2 and c.peso2 > 0) and (varias or round(sum(-m.kg for m in movs), 3) == 0)
             # B07 (P33): a mesma OP consumida em outro contêiner da ESTOQUE 2026 (mesma liga, contêiner que não
             # aparece em outra linha do Controle de Corte dessa OP) → o corte é dividido como a ESTOQUE 2026 mostra
             fam_liga = chave_familia(c.mp or "")[0]
@@ -1140,7 +1145,11 @@ def _solicitacoes(pl: Plano, ctx: Contexto, corte: list[P.LinhaCorte], idx: dict
                                ("RECEBIDO" if c.recebido else "EM_TRANSITO") if c.liberacao_feita and ncop else None,
                                c.origem, previsto)
                     s.liberacoes.append(lib)
-                    for m in ms:
+                    # com várias linhas da OP, cada baixa é do corte de peso mais próximo; a cancelada sem peso real não
+                    # fica com a baixa da outra linha
+                    igual = sorted((m for m in ms if varias and m.liberacao is None and abs(-m.kg - kg) <= TOL_KG),
+                                   key=lambda m: abs(-m.kg - kg))
+                    for m in [] if previsto and sit == "CANCELADA" else igual[:1] or ms:
                         if m.liberacao is None:
                             m.liberacao = lib
                             outro = lote_do_mov.get(id(m))

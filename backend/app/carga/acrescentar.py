@@ -1,4 +1,4 @@
-"""Atualização diária pelas planilhas (spec v3.37 §10.10): só ACRESCENTA o que falta no sistema.
+"""Atualização diária pelas planilhas (spec v3.38 §10.10): só ACRESCENTA o que falta no sistema.
 
 Usa o mesmo plano da carga (`plano.montar`, com as correções respondidas) e o compara com o banco. Nunca apaga nem
 altera o que existe: o que já está no sistema fica como está, e o que diverge vai para a lista "conferir".
@@ -71,6 +71,7 @@ class Diferenca:
     ops_ja_baixadas: set[int] = field(default_factory=set)        # a baixa dela já está no sistema com outra OP ou lote
     linhas_novas: set[int] = field(default_factory=set)           # id(SolP) de linha a mais de uma OP que já existe
     ops_refeitas: set[int] = field(default_factory=set)           # só com pedido cancelado, e com linha nova
+    ops_canceladas: set[int] = field(default_factory=set)         # com linha cancelada de um pedido aberto no sistema
     op_no_sistema: dict[int, int] = field(default_factory=dict)   # OP da planilha → OP do mesmo pedido no sistema
 
     def segurar(self, movs: list[MovP]) -> None:
@@ -211,6 +212,8 @@ def _parear(linhas: list[SolP], pedidos: list[SolicitacaoCorte], d: Diferenca) -
                 if x is not None:
                     linhas.remove(s)
                     pedidos.remove(x)
+                    if s.situacao == "CANCELADA" and x.situacao in ABERTAS:
+                        d.ops_canceladas.add(s.op)
 
     def lote(s: SolP, x: SolicitacaoCorte) -> bool:
         return d.lote_db.get(id(s.lote)) == x.lote_id
@@ -218,15 +221,21 @@ def _parear(linhas: list[SolP], pedidos: list[SolicitacaoCorte], d: Diferenca) -
     def viva(s: SolP) -> bool:
         return s.situacao != "CANCELADA"
 
-    def mesma_linha(s: SolP, x: SolicitacaoCorte) -> bool:
-        return bool(x.origem_ref) and x.origem_ref.get("linha") == (s.origem or {}).get("linha") and (
-            lote(s, x) or x.quantidade == s.quantidade)
+    def voltou(s: SolP, x: SolicitacaoCorte) -> bool:
+        """Entrou já cancelado pela planilha, e ela o reativou (cancelar no sistema não mexe na observação)."""
+        return viva(s) and x.situacao == "CANCELADA" and bool(x.origem_ref) and (
+            "CANCELAD" in (x.observacao or "").upper())
 
+    def mesma_linha(s: SolP, x: SolicitacaoCorte) -> bool:
+        return not voltou(s, x) and bool(x.origem_ref) and x.origem_ref.get("linha") == (s.origem or {}).get(
+            "linha") and (lote(s, x) or x.quantidade == s.quantidade)
+
+    casar(lambda s: not viva(s), lambda s, x: x.situacao != "CANCELADA" and mesma_linha(s, x))
     casar(lambda s: True, mesma_linha)
     casar(lambda s: not viva(s), lambda s, x: x.situacao == "CANCELADA" and lote(s, x))
     casar(viva, lambda s, x: x.situacao != "CANCELADA" and lote(s, x) and x.quantidade == s.quantidade,
           lambda s, x: x.situacao != "CANCELADA" and lote(s, x), lambda s, x: x.situacao != "CANCELADA",
-          lambda s, x: lote(s, x) and x.quantidade == s.quantidade)
+          lambda s, x: lote(s, x) and x.quantidade == s.quantidade and not voltou(s, x))
     return [s for s in linhas if viva(s)], pedidos
 
 
@@ -244,8 +253,16 @@ def _ops_trocadas(db: Session, pl: Plano, d: Diferenca) -> None:
         velha, nova = (antes or {}).get("op"), (depois or {}).get("op")
         if velha and nova and velha != nova:
             trocas = {o: (nova if n == velha else n) for o, n in trocas.items()} | {velha: nova}
+
+    def na_linha(s: SolP, x: SolicitacaoCorte) -> bool:
+        return bool(x.origem_ref) and x.origem_ref.get("linha") == (s.origem or {}).get("linha") and (
+            x.lote_id == d.lote_db.get(id(s.lote)))
+
+    # com as duas OPs na planilha, a troca só vale enquanto a linha de origem do pedido ainda tem a OP antiga
     for velha, nova in trocas.items():
-        if velha != nova and nova in no_db and (nova not in ops_plano or velha not in ops_plano):
+        if velha != nova and nova in no_db and (nova not in ops_plano or velha not in ops_plano or any(
+                s.op == velha and s.situacao != "CANCELADA" and na_linha(s, x)
+                for s in pl.solicitacoes for x in todos[nova])):
             d.op_no_sistema[velha] = nova
     # pedidos que vieram da planilha e cuja OP saiu dela (os trocados no sistema já estão explicados acima)
     com_linha = ops_plano | {c.op for _, c in pl.linhas_sem_pedido} | set(trocas.values())
@@ -254,6 +271,18 @@ def _ops_trocadas(db: Session, pl: Plano, d: Diferenca) -> None:
     for s in pl.solicitacoes:
         linhas[s.op].append(s)
     ops_com_defeito = {c.op for _, c in pl.linhas_sem_pedido}
+    # a linha do pedido agora tem outra OP, e a OP antiga foi para outra linha, de outro pedido: é o mesmo pedido, com a
+    # OP corrigida. Se a OP antiga ainda tem um pedido igual, ele só mudou de linha
+    for s in pl.solicitacoes:
+        if s.op in no_db or s.op in d.op_no_sistema:
+            continue
+        x = next((x for x in sols if na_linha(s, x) and x.quantidade == s.quantidade and not any(
+            (y.quantidade, y.item_codigo) == (x.quantidade, x.item_codigo) and d.lote_db.get(id(y.lote)) == x.lote_id
+            for y in linhas.get(x.op, []))), None)
+        if x is not None and any(y is x for y in todos[x.op]):
+            d.op_no_sistema[s.op] = x.op
+            todos[x.op].remove(x)
+            sem_linha = [y for y in sem_linha if y is not x]
     for op, ss in linhas.items():
         if op not in todos:
             continue
@@ -273,6 +302,11 @@ def _ops_trocadas(db: Session, pl: Plano, d: Diferenca) -> None:
         if x is not None:
             d.op_no_sistema[s.op] = x.op
             sem_linha.remove(x)
+    for x in sem_linha:
+        if x.situacao in ABERTAS:
+            d.aviso("PEDIDO_SAIU_DA_PLANILHA", f"OP {x.op}: o pedido de {x.quantidade} peças, aberto no sistema, não "
+                    f"está mais no Controle de Corte (era a linha {x.origem_ref.get('linha')}).", op=x.op,
+                    linha=x.origem_ref.get("linha"))
 
 
 class _Sistema:
@@ -290,8 +324,10 @@ class _Sistema:
         self.soltas: dict[tuple[int, int | None], float] = defaultdict(float)   # baixas sem ligação com um corte
         self.acertado: dict[int, float] = defaultdict(float)     # lote → kg de baixa errada já devolvidos por ajuste
         self.colunas: dict[tuple[int, int | None], set[str | None]] = {}        # (lote, OP) das `_sobras`
+        self.lancado: dict[tuple[int, int | None], float] = {}
         self.dias: dict[tuple[int, int | None], set[date | None]] = {}
         self.ajuste: dict[int, date] = {}                                # lote → data do último ajuste de saldo
+        self.tirado: dict[int, float] = defaultdict(float)       # lote → kg dos ajustes a menos, desde o último a mais
         self.ops_estoque = {m.op for lp in pl.lotes for m in lp.movimentos if m.tipo == "SAIDA_CORTE_RJ" and m.op}
         self.ops_plano = {s.op for s in pl.solicitacoes}
         estorno_de = dict(db.execute(select(Movimento.id, Movimento.op).where(Movimento.op.is_not(None))).all())
@@ -299,12 +335,13 @@ class _Sistema:
             select(LiberacaoCorte.id, SolicitacaoCorte.op)
             .join(SolicitacaoCorte, LiberacaoCorte.solicitacao_id == SolicitacaoCorte.id)).all())
         com_baixa = set()
-        for m in db.scalars(select(Movimento)):
+        for m in db.scalars(select(Movimento).order_by(Movimento.id)):
             op = m.op or estorno_de.get(m.estorno_de_id)
             atual = op_do_corte.get(m.liberacao_id) or op
             if m.tipo == "AJUSTE_INVENTARIO" and not m.liberacao_id and not m.origem_ref:
                 dia = m.data_referencia or m.criado_em.date()
                 self.ajuste[m.lote_id] = max(dia, self.ajuste.get(m.lote_id, dia))
+                self.tirado[m.lote_id] = 0.0 if float(m.kg) > 0 else self.tirado[m.lote_id] - float(m.kg)
                 if float(m.kg) > 0:
                     self.devolvido[m.lote_id].append((m.id, float(m.kg)))
             # o ajuste ligado a um corte é o peso corrigido no COP (T11): conta como baixa
@@ -406,6 +443,7 @@ def _sobras(pl: Plano, d: Diferenca, sis: _Sistema) -> dict[int, dict[int | None
                 sis.acertado[lid] += sobra
                 continue
             out[lid][op] = sobra
+            sis.lancado[(lid, op)] = -sum(float(m.kg) for m in movs)
             sis.colunas[(lid, op)] = {_coluna(m.origem_ref) for m in movs} - {None}
             sis.dias[(lid, op)] = {m.data_referencia for m in movs} - {None}
     return out
@@ -417,37 +455,36 @@ def _coluna(origem: dict[str, Any] | None) -> str | None:
 
 
 def _mesma_baixa(kg_novas: dict[int, float], colunas: dict[int, set[str | None]], sobras: dict[int | None, float],
-                 colunas_velhas: dict[int | None, set[str | None]]) -> dict[int, int | None]:
+                 colunas_velhas: dict[int | None, set[str | None]],
+                 lancado: dict[int | None, float]) -> dict[int, int | None]:
     """OP nova na planilha → OP com que a mesma baixa já está no sistema: a que está na mesma célula, a de peso parecido
-    ou, na célula dividida, as que somam o peso."""
+    ou, na célula dividida, as que somam o peso (ou a que cobre o que falta dele: cada parte tem o próprio peso)."""
     out: dict[int, int | None] = {}
     for velha, kg in sobras.items():
         livres = [op for op in kg_novas if op not in out]
         grupo = next((g for n in range(2, len(livres[:12]) + 1) for g in combinations(livres[:12], n)
                       if abs(sum(kg_novas[op] for op in g) - kg) <= TOL), ())
         na_celula = next((op for op in livres if colunas[op] & colunas_velhas.get(velha, set())), None)
-        if na_celula is not None and na_celula not in grupo:
-            out[na_celula] = velha
+        margem = max(TOL, lancado[velha] * PARECIDO)
+        uma = na_celula if na_celula is not None else min(livres, key=lambda op: abs(kg_novas[op] - kg), default=None)
+        if na_celula in grupo or uma is None or (na_celula is None and abs(kg_novas[uma] - kg) > margem):
+            out |= {op: velha for op in grupo}
             continue
-        uma = min(livres, key=lambda op: abs(kg_novas[op] - kg), default=None)
-        if uma is not None and abs(kg_novas[uma] - kg) <= max(TOL, kg * PARECIDO):
-            out[uma] = velha
-            continue
-        out |= {op: velha for op in grupo}
+        out[uma] = velha
+        resto = kg - kg_novas[uma]
+        outra = min((op for op in livres if op != uma), key=lambda op: abs(kg_novas[op] - resto), default=None)
+        if resto > TOL and outra is not None and abs(kg_novas[outra] - resto) <= margem:
+            out[outra] = velha
     return out
 
 
 def _ja_no_ajuste(novas: list[Baixa], falta: float, ajuste: date | None) -> list[Baixa]:
-    """`falta`: kg que o sistema já descontou do lote sem corte (ajuste T18 ou T27). As baixas até a data do ajuste que
-    somam esse peso já estão nele; se nenhuma combinação fecha, as que cabem nele também esperam a conferência."""
+    """`falta`: kg que o sistema já descontou do lote sem corte (ajuste T18 ou T27). As baixas até a data do ajuste, ou
+    digitadas poucos dias depois dele, que somam esse peso já estão nele; se nenhuma combinação fecha, as que cabem nele
+    também esperam a conferência."""
     if falta <= TOL or ajuste is None:
         return []
-    # digitada alguns dias depois da contagem: só a de peso igual ao do ajuste
-    igual = next((b for b in novas if abs(-b.mov.kg - falta) <= TOL and (
-        b.mov.data is None or b.mov.data <= ajuste + timedelta(days=ATRASO))), None)
-    if igual is not None:
-        return [igual]
-    cand = [b for b in novas if b.mov.data is None or b.mov.data <= ajuste][:12]
+    cand = [b for b in novas if b.mov.data is None or b.mov.data <= ajuste + timedelta(days=ATRASO)][:12]
     for n in range(1, len(cand) + 1):
         for grupo in combinations(cand, n):
             if abs(-sum(b.mov.kg for b in grupo) - falta) <= TOL:
@@ -486,7 +523,8 @@ def _baixas(pl: Plano, d: Diferenca, sis: _Sistema, lotes: dict[int, Lote]) -> N
         mesma = _mesma_baixa(
             {op: kg for op, kg in kg_de.items() if op and corrigidas.get(op, no_lote.get(op, 0.0)) <= TOL},
             {op: {_coluna(m.origem) for m in movs} - {None} for op, movs in na_planilha.items()},
-            todas[lid], {op: sis.colunas[(lid, op)] for op in todas[lid]})
+            todas[lid], {op: sis.colunas[(lid, op)] for op in todas[lid]},
+            {op: sis.lancado[(lid, op)] for op in todas[lid]})
         livre, avisos, novas = float(lote.saldo_kg), len(d.conferir), []
         for op, movs in na_planilha.items():
             kg = kg_de[op]
@@ -510,7 +548,10 @@ def _baixas(pl: Plano, d: Diferenca, sis: _Sistema, lotes: dict[int, Lote]) -> N
                 and _perto(x.data_corte, movs[0].data)]
             lancar: list[Baixa] | None = None
             antes = len(d.conferir)
-            if op is None:
+            if any(m.kg >= 0 for m in movs):
+                d.aviso("BAIXA_NEGATIVA", f"{f'OP {op}' if op else 'Consumo sem OP'}, {rotulo}: peso com sinal de "
+                        "menos na planilha; nada foi lançado.", **dados)
+            elif op is None:
                 d.aviso("CONSUMO_SEM_OP", f"{rotulo}: {kg:.1f} kg sem OP na planilha e {no_sistema:.1f} kg no "
                         "sistema.", **dados)
             elif no_sistema > TOL:
@@ -583,12 +624,15 @@ def _baixas(pl: Plano, d: Diferenca, sis: _Sistema, lotes: dict[int, Lote]) -> N
         # peso de abertura (saldo + o que saiu para OP) nos dois lados: a diferença é ajuste ou peso inicial mudado
         falta = round(lp.saldo + sum(kg_de.values()) - float(lote.saldo_kg) - sum(no_lote.values())
                       + sis.acertado[lid], 3)
-        no_ajuste = _ja_no_ajuste(novas, falta, sis.ajuste.get(lid))
+        # um ajuste a mais feito antes esconde parte do que a última contagem tirou
+        a_mais = sum(kg for _, kg in sis.devolvido[lid]) - sis.acertado[lid]
+        ajustado = round(max(falta, min(sis.tirado[lid], falta + a_mais)), 3)
+        no_ajuste = _ja_no_ajuste(novas, ajustado, sis.ajuste.get(lid))
         d.segurar([b.mov for b in no_ajuste])
         for b in no_ajuste:
             d.aviso("BAIXA_JA_AJUSTADA", f"OP {b.mov.op}, {rotulo}: {-b.mov.kg:.1f} kg na planilha; o saldo do lote já "
-                    f"foi ajustado no sistema em {falta:.1f} kg.", op=b.mov.op, lote=lote.codigo,
-                    conteiner=lp.conteiner, kg_planilha=-b.mov.kg, kg_ajuste=falta)
+                    f"foi ajustado no sistema em {ajustado:.1f} kg.", op=b.mov.op, lote=lote.codigo,
+                    conteiner=lp.conteiner, kg_planilha=-b.mov.kg, kg_ajuste=ajustado)
         d.baixas += [b for b in novas if not any(b is x for x in no_ajuste)]
         for op, kg in todas[lid].items():
             if op not in na_planilha and op not in mesma.values():
@@ -606,7 +650,10 @@ def _baixas(pl: Plano, d: Diferenca, sis: _Sistema, lotes: dict[int, Lote]) -> N
         livre = sum(m.kg for m in lp.movimentos if m.tipo != "SAIDA_CORTE_RJ")
         for m in (m for m in lp.movimentos if m.tipo == "SAIDA_CORTE_RJ"):
             dados = {"op": m.op, "conteiner": lp.conteiner, "kg_planilha": -m.kg}
-            if m.op is None:
+            if m.kg >= 0:
+                d.aviso("BAIXA_NEGATIVA", f"{f'OP {m.op}' if m.op else 'Consumo sem OP'}, {rotulo}: peso com sinal de "
+                        "menos na planilha; o lote entra sem essa baixa.", **dados)
+            elif m.op is None:
                 d.aviso("CONSUMO_SEM_OP", f"{rotulo}: {-m.kg:.1f} kg sem OP na planilha; o lote entra sem essa "
                         "baixa.", **dados)
             elif m.op in sis.a_mao:
@@ -633,9 +680,13 @@ def _baixas(pl: Plano, d: Diferenca, sis: _Sistema, lotes: dict[int, Lote]) -> N
 def _espera(s: SolP) -> str | None:
     """O que falta para o corte entrar: o peso real, ou a liberação no COP (sem ela, o corte cairia nos "cortes prontos"
     e sairia num segundo COP, com outro SA)."""
+    if s.situacao == "CANCELADA":
+        return None
+    if any(lib.previsto for lib in s.liberacoes):
+        return "PESO"
     if s.situacao not in ("CORTADA", "EM_TRANSITO", "CONCLUIDA"):
         return None
-    if not s.liberacoes or any(lib.previsto for lib in s.liberacoes):
+    if not s.liberacoes:
         return "PESO"
     return None if all(lib.cop and lib.situacao_item for lib in s.liberacoes) else "COP"
 
@@ -669,9 +720,11 @@ def _solicitacoes(db: Session, pl: Plano, d: Diferenca, sis: _Sistema) -> None:
         nova = id(s) in d.linhas_novas
         if s.op in no_db and not (nova and s.op in d.ops_refeitas):
             if nova:
+                refeito = s.op in d.ops_canceladas and sum(x != "CANCELADA" for x in no_db[s.op]) == 1
                 d.aviso("LINHA_NOVA_DA_OP", f"OP {s.op}: a linha {(s.origem or {}).get('linha')} do Controle de Corte "
                         f"({ct} {mat}, {s.quantidade} peças) é um pedido a mais de uma OP que já está no sistema, e "
-                        "não entrou. Se for mesmo outro corte, pedir no sistema.",
+                        "não entrou. " + ("Entra sozinho quando o pedido antigo for cancelado no sistema." if refeito
+                                          else "Se for mesmo outro corte, pedir no sistema."),
                         linha=(s.origem or {}).get("linha"), **dados)
             cortada = s.situacao in ("CORTADA", "EM_TRANSITO", "CONCLUIDA")
             if cortada and all(x in ("RASCUNHO", "ENVIADA") for x in no_db[s.op]):
@@ -680,7 +733,8 @@ def _solicitacoes(db: Session, pl: Plano, d: Diferenca, sis: _Sistema) -> None:
             if s is not linhas[s.op][0]:
                 continue                              # um aviso por OP
             abertas = [lid for sit, lid in do_lote[s.op] if sit in ABERTAS]
-            if any(x in ABERTAS for x in no_db[s.op]) and all(x.situacao == "CANCELADA" for x in linhas[s.op]):
+            if s.op in d.ops_canceladas or (
+                    any(x in ABERTAS for x in no_db[s.op]) and all(x.situacao == "CANCELADA" for x in linhas[s.op])):
                 d.aviso("CANCELADO_NA_PLANILHA", f"OP {s.op} ({ct} {mat}): cancelada no Controle de Corte e ainda "
                         "aberta no sistema, na lista do RJ.", **dados)
             elif len(linhas[s.op]) == len(do_lote[s.op]) == len(abertas) == 1 and (
@@ -709,7 +763,8 @@ def _solicitacoes(db: Session, pl: Plano, d: Diferenca, sis: _Sistema) -> None:
             continue                                  # a baixa dela já está na lista: o corte entra junto com a baixa
         elif espera.get(id(s)) == "PESO":
             d.aviso("CORTE_SEM_PESO", f"OP {s.op} ({ct} {mat}): cortada no Controle de Corte, ainda sem o peso. Entra "
-                    "quando o peso aparecer.", **dados)
+                    + ("quando o PESO2 de cada linha da OP for preenchido." if len(linhas[s.op]) > 1
+                       else "quando o peso aparecer."), **dados)
         elif espera.get(id(s)) == "COP":
             d.aviso("CORTE_SEM_COP", f"OP {s.op} ({ct} {mat}): cortada no Controle de Corte, ainda sem a liberação no "
                     "COP. Entra quando for liberada.", **dados)
@@ -792,14 +847,36 @@ def _sas(db: Session, pl: Plano, d: Diferenca, sis: _Sistema) -> None:
             na_planilha[sp.linha.op].append(sp)
         elif sp.linha.sa_codigo and sp.linha.sa_codigo not in codigos_sem_op:
             d.aviso("SA_SEM_OP", f"SA {sp.linha.sa_codigo} sem OP na planilha.", sa=sp.linha.sa_codigo)
+
+    def mesmo(sa: CadastroSa, x: LinhaSa) -> bool:
+        return (sa.sa_codigo, sa.quantidade) == (x.sa_codigo, x.qtde) and (
+            abs(float(sa.peso_kg or 0) - (x.peso or 0)) <= TOL)
+
     # SA que entrou numa OP e não está mais nela na planilha: em outra OP, é a mesma linha com a OP corrigida
-    sairam = [(op, sa) for op, sas in no_db.items() for sa in sas if sa.origem == "CARGA" and sa.sa_codigo
-              and not any(sp.linha.sa_codigo == sa.sa_codigo for sp in na_planilha.get(op, []))]
+    sairam: list[tuple[int, CadastroSa]] = []
+    for op, sas in no_db.items():
+        restam = [sp.linha for sp in na_planilha.get(op, [])]
+        for sa in (sa for sa in sas if sa.origem == "CARGA" and sa.sa_codigo):
+            i = next((i for i, x in enumerate(restam) if mesmo(sa, x)), None)
+            if i is None:
+                sairam.append((op, sa))
+            else:
+                del restam[i]
+    pecas: dict[int, int] = defaultdict(int)          # OP → peças cortadas, no sistema e nesta rodada
+    for op, n in [*db.execute(select(SolicitacaoCorte.op, LiberacaoCorte.pecas)
+                              .join(LiberacaoCorte, LiberacaoCorte.solicitacao_id == SolicitacaoCorte.id)
+                              .where(LiberacaoCorte.estornada.is_(False), SolicitacaoCorte.situacao != "CANCELADA")),
+                  *((s.op, lib.pecas) for s in d.solicitacoes for lib in s.liberacoes)]:
+        pecas[op] += n or 0
 
     def lancar(op: int, novas: list[SaP]) -> None:
+        qtdes = [sa.quantidade or 0 for sa in no_db[op]] + [sp.linha.qtde or 0 for sp in novas]
+        if len(qtdes) > 1 and sum(qtdes) > pecas[op]:
+            d.aviso("SA_A_MAIS_NA_PLANILHA", f"OP {op}: {len(qtdes)} SAs com código na planilha, com {sum(qtdes)} "
+                    f"peças, e só {pecas[op]} cortadas no sistema.", op=op)
+            return
         for sp in novas:
-            de = next((o for o, sa in sairam if o != op and (sa.sa_codigo, sa.quantidade) == (
-                sp.linha.sa_codigo, sp.linha.qtde) and abs(float(sa.peso_kg or 0) - (sp.linha.peso or 0)) <= TOL), None)
+            de = next((o for o, sa in sairam if o != op and mesmo(sa, sp.linha)), None)
             if de is None:
                 d.sas.append(sp)
             else:
@@ -825,9 +902,7 @@ def _sas(db: Session, pl: Plano, d: Diferenca, sis: _Sistema) -> None:
             resto = list(no_db[op])
             novas = []
             for sp in com_codigo:
-                igual = next((sa for sa in resto if sa.sa_codigo == sp.linha.sa_codigo and
-                              sa.quantidade == sp.linha.qtde and
-                              abs(float(sa.peso_kg or 0) - (sp.linha.peso or 0)) <= TOL), None)
+                igual = next((sa for sa in resto if mesmo(sa, sp.linha)), None)
                 if igual is None:
                     novas.append(sp)
                 else:
@@ -869,6 +944,9 @@ def travar(db: Session) -> None:
 def comparar(db: Session, pl: Plano, liberados: set[str] | None = None) -> Diferenca:
     """O que falta no sistema. Não grava nada."""
     d = Diferenca()
+    for s in pl.solicitacoes:
+        if s.situacao == "CANCELADA":                 # o peso previsto de uma linha cancelada não é um corte
+            s.liberacoes = [lib for lib in s.liberacoes if not lib.previsto]
     _lotes(db, pl, d, {c.strip().upper() for c in liberados or ()})
     _ops_trocadas(db, pl, d)
     sis = _Sistema(db, pl, d)

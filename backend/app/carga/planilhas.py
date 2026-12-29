@@ -426,7 +426,7 @@ def ler_sa(pasta: Path) -> list[LinhaSa]:
             sat = _texto(v["sa"])
             out.append(LinhaSa(
                 _data(v["data"]), _int(v["op"]), _texto(v["cliente"]), _int(v["item"]), _texto(v["material"]),
-                _texto(v["dimensao"]), _texto(v["origem"]).upper() if _texto(v["origem"]) else None, _int(v["qtde"]),
+                _texto(v["dimensao"]), _conteiner(v["origem"]), _int(v["qtde"]),
                 _num(v["peso"]), _num(v["valor"]), _int(v["sa"]) if _int(v["sa"]) else
                 (int(m.group(1)) if sat and (m := re.match(r"\s*(\d{3,7})", sat)) else None), sat,
                 _texto(v["desc"]), _texto(_int(v["ncm"]) or v["ncm"]), _texto(v["icms"]), _texto(v["ipi"]),

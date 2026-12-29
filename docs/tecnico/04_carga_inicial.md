@@ -101,7 +101,7 @@ docker compose exec -T api python -m app.carga --pasta /tmp/carga/planilhas --sa
     --correcoes /tmp/carga/correcoes_carga.json
 ```
 
-## 6. Atualização diária: só acrescenta (spec v3.37 §10.10, 2026-12-28)
+## 6. Atualização diária: só acrescenta (spec v3.38 §10.10, 2026-12-28)
 
 Código: `app/carga/acrescentar.py` (`comparar` só lê, `gravar` lança o que falta). Usa o mesmo `plano.montar` da carga, com o `--correcoes`. **Não usar `--importar --limpar` para isso:** a recarga apaga os lançamentos feitos no sistema.
 
@@ -116,7 +116,7 @@ docker compose exec -T api python -m app.carga … --acrescentar --conteineres C
 - **No dia a dia**, do PC do Eduardo: `deploy/carga/atualizar_planilhas.sh ../planilhas/<data>` (lista) e, com `--gravar`, backup e gravação, numa conexão SSH só. Contêineres já conferidos: `../carga/conteineres_liberados.txt`, um por linha ou separados por vírgula; código inválido para o script (contêiner que já tem lote do RJ é ignorado; tirar da lista depois de gravado). O resultado fica em `../carga/relatorios/atualizacao_<data>_<previa|gravada>.json`.
 - Casa a linha da ESTOQUE 2026 com o lote por contêiner + liga × bitola; a baixa, por lote + OP. Se a baixa de mesmo peso já está no lote com outra OP, é `OP_DIFERENTE` e não entra (evita duplicar a OP digitada errada).
 - `_sobras`: kg que a planilha lançou em cada lote e OP (movimento com `origem_ref`) menos o que ela tem hoje. É o que reconhece OP corrigida, célula dividida (`_mesma_baixa`), baixa levada para outro lote e baixa apagada (`BAIXA_SAIU_DA_PLANILHA`).
-- Rotina de seg. a sex., 17h: tarefa agendada no app do Claude do Eduardo ("Atualizar o EstoqueACK pelas 4 planilhas"), que baixa Controle de Corte e SA do SharePoint e a ESTOQUE 2026 do e-mail, monta a pasta do dia com `../carga/rotina_diaria.py juntar` (sempre a versão mais recente), roda a lista, grava e mostra só o que é novo (`rotina_diaria.py novidades`). Só roda com o PC ligado e o app aberto.
+- Rotina de seg. a sex., 17h: tarefa agendada no app do Claude do Eduardo ("Atualizar o EstoqueACK pelas 4 planilhas"), que baixa Controle de Corte e SA do SharePoint e a ESTOQUE 2026 do e-mail, monta a pasta do dia com `../carga/rotina_diaria.py juntar` (sempre a versão mais recente), roda a lista, grava e mostra só o que é novo (`rotina_diaria.py novidades`, que compara com o último relatório já mostrado, marcado com um arquivo `.informado` ao lado; lista rodada à mão ou com a gravação falhada não conta como avisada). Só roda com o PC ligado e o app aberto.
 - JSON: `lotes`, `baixas`, `solicitacoes`, `sas`, `itens` (o que entra), `aguardando_conferencia` (contêiner novo não liberado), `conferir` e `em_andamento`.
 - Saída 5 = recusada, nada gravado (mais de `--limite` lançamentos, saldo que ficaria negativo ou recusa ou impasse no banco); 2 = planilha com a estrutura mudada; 3 = o backup falhou. Qualquer outra (queda da conexão): o script não sabe se gravou; rodar a lista de novo, o que já entrou não aparece nela. Fazer o backup antes de gravar.
 - Com `--importar`, COPs, solicitações e lotes do RJ ficam travados da comparação ao commit (`acrescentar.travar`, na ordem dos serviços): duas rodadas ou um corte registrado no mesmo instante esperam.

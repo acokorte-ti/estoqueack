@@ -1,4 +1,4 @@
-"""Atualização diária pelas planilhas (spec v3.37 §10.10): só acrescenta. Planilhas sintéticas da `test_carga`."""
+"""Atualização diária pelas planilhas (spec v3.38 §10.10): só acrescenta. Planilhas sintéticas da `test_carga`."""
 import json
 from datetime import date, datetime
 
@@ -1477,6 +1477,286 @@ def test_baixa_maior_que_o_conteiner_novo_nao_derruba_a_rodada(carga):
     _estoque(carga, lambda ws: _celula(ws, "G4", 100900, 2100))
     rel = _atualizar(carga, liberados=["CH50ZZ"])
     assert "SALDO_NAO_COMPORTA" in _tipos(rel) and _saldo() == 780 and _saldo("CH50ZZ", "40X200") == 2000
+
+
+def _pedidos(*ops):
+    from app.models import SolicitacaoCorte
+    with _db() as db:
+        return sorted((s.op, s.quantidade, s.situacao) for s in db.query(SolicitacaoCorte) if s.op in ops)
+
+
+def _pesos_dos_cortes(op):
+    from app.models import LiberacaoCorte, SolicitacaoCorte
+    with _db() as db:
+        return sorted(float(x.peso_real_kg) for x in db.query(LiberacaoCorte).join(SolicitacaoCorte)
+                      .filter(SolicitacaoCorte.op == op))
+
+
+def _sas_no_sistema(*ops):
+    """(OP, SA, peças, kg, ligado ao item do COP?) de cada SA gravado."""
+    from app.models import CadastroSa
+    with _db() as db:
+        return sorted((s.op, s.sa_codigo, s.quantidade, float(s.peso_kg), bool(s.cop_item_id))
+                      for s in db.query(CadastroSa).filter(CadastroSa.op.in_(ops)))
+
+
+def _resumo(rel):
+    return _saldo(), [(b["op"], b["kg"]) for b in rel["baixas"]], _tipos(rel)
+
+
+def _nota(ws, celula, op, dia):
+    from openpyxl.comments import Comment
+    ws[celula].comment = Comment(f"Autor:\nOP {op}\n{dia}", "x")
+
+
+@pytest.mark.parametrize("contado", [781.5, 778])
+def test_contagem_que_nao_fecha_e_baixa_digitada_no_dia_seguinte(carga, contado):
+    """Contagem de 11/11 já sem os 40 kg da OP 100800, que só é digitada em 12/11."""
+    _contagem(contado, date(2026, 11, 11))
+    _corte(carga, lambda ws: _cortada(ws, 100800, 40))
+    _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
+    assert _resumo(_atualizar(carga)) == (contado, [], ["BAIXA_JA_AJUSTADA"])
+
+
+def test_contagem_com_dois_cortes_e_o_segundo_digitado_depois(carga):
+    _contagem(730, date(2026, 11, 12))
+    _corte(carga, lambda ws: _cortada(ws, 100800, 40))
+    _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
+    assert _resumo(_atualizar(carga)) == (730, [], ["BAIXA_JA_AJUSTADA"])
+    _corte(carga, lambda ws: _cortada(ws, 100801, 50, cop=621))
+    _estoque(carga, lambda ws: (_baixas(ws, (100801, 50), saldo=730), _nota(ws, "I2", 100801, "14/11")))
+    assert _resumo(_atualizar(carga)) == (730, [], ["BAIXA_JA_AJUSTADA", "BAIXA_JA_AJUSTADA"])
+
+
+def test_ajuste_a_mais_anterior_nao_esconde_a_contagem(carga):
+    """05/11: a contagem acha 30 kg a mais. 14/11: contagem já sem os 40 kg da OP 100800, digitada depois com 12/11."""
+    _contagem(850, date(2026, 11, 5))
+    _contagem(810, date(2026, 11, 14))
+    _corte(carga, lambda ws: _cortada(ws, 100800, 40))
+    _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
+    rel = _atualizar(carga)
+    assert _resumo(rel) == (810, [], ["BAIXA_JA_AJUSTADA"]) and rel["conferir"][0]["kg_ajuste"] == 40
+
+
+def test_perda_ja_acertada_na_planilha_nao_prende_a_baixa(carga):
+    """A contagem tirou 40 kg e o peso inicial da planilha foi corrigido junto: a baixa nova é outra."""
+    _contagem(780, date(2026, 11, 11))
+    _corte(carga, lambda ws: _cortada(ws, 100800, 35))
+
+    def estoque(ws):
+        _baixas(ws, (100800, 35), saldo=745)
+        ws["E2"] = ws["E2"].value - 40
+    _estoque(carga, estoque)
+    assert _resumo(_atualizar(carga)) == (745, [(100800, 35)], [])
+
+
+@pytest.mark.parametrize("op, partes", [(100801, (95, 5)), (100801, (62, 40)), (100810, (60, 45)), (100801, (60, 40)),
+                                        (100801, (95, 3, 2))])
+def test_celula_dividida_com_o_peso_de_cada_parte(carga, op, partes):
+    """100 kg entraram na OP 100810; a planilha passa a ter uma OP em cada parte, com o peso próprio."""
+    _estoque(carga, lambda ws: _baixas(ws, (100810, 100), saldo=720))
+    _atualizar(carga)
+    ops = [op, 100802, 100803][:len(partes)]
+    _corte(carga, lambda ws: [_cortada(ws, o, kg) for o, kg in zip(ops, partes, strict=True)])
+
+    def dividir(ws):
+        _celula(ws, "I2", op, partes[0])
+        for o, kg in zip(ops[1:], partes[1:], strict=True):
+            ws.insert_cols(10)
+            ws["J2"] = kg
+            _nota(ws, "J2", o, "12/11")
+        ws["F2"] = ws.cell(2, 9 + len(partes)).value = 820 - sum(partes)
+    _estoque(carga, dividir)
+    assert _resumo(_atualizar(carga))[:2] == (720, [])
+
+
+@pytest.mark.parametrize("pesos, saldo", [((-40,), 860), ((40, -40), 820)])
+def test_peso_com_sinal_de_menos_avisa_e_nao_entra(carga, pesos, saldo):
+    _corte(carga, lambda ws: _cortada(ws, 100800, 40))
+    _estoque(carga, lambda ws: _baixas(ws, *((100800, kg) for kg in pesos), saldo=saldo))
+    antes = _contar()["movimento"]
+    for _ in range(2):
+        rel = _atualizar(carga)
+        assert (_saldo(), rel["baixas"], _contar()["movimento"]) == (820, [], antes)
+        assert "BAIXA_NEGATIVA" in _tipos(rel)
+
+
+def test_peso_com_sinal_de_menos_em_conteiner_novo(base, tmp_path):  # noqa: F811
+    from app.carga import planilhas as P
+    _planilhas(tmp_path)
+    _rodar(tmp_path)
+    _novidades(tmp_path)
+
+    def negativo(ws):
+        ws["G4"], ws["F4"], ws["K4"] = -100, 2100, 2100
+    _editar(tmp_path, P.ARQ_ESTOQUE, "ESTOQUE 2026", negativo)
+    for _ in range(2):
+        rel = _atualizar(tmp_path, liberados=["CH50ZZ"])
+        with _db() as db:
+            assert float(_lote(db, "CH50ZZ", "40X200").saldo_kg) == 2000
+        assert "BAIXA_NEGATIVA" in _tipos(rel)
+
+
+def test_cancelada_com_liberacao_marcada_nao_vira_corte(carga):
+    """A linha cancelada tem o peso previsto e a liberação marcada. A baixa de mesmo peso de outra OP não é dela."""
+    from app.models import Movimento
+
+    def cancelada(ws):
+        _cortada(ws, 100800, None)
+        r = ws.max_row
+        ws.cell(r, 9).value, ws.cell(r, 13).value, ws.cell(r, 15).value = 92, None, "CANCELADA"
+    _corte(carga, cancelada)
+    _atualizar(carga)
+    assert _pesos_dos_cortes(100800) == [] and _pedidos(100800) == [(100800, 4, "CANCELADA")]
+    _estoque(carga, lambda ws: _baixas(ws, (100950, 92), saldo=728))
+    _atualizar(carga)
+    with _db() as db:
+        assert db.query(Movimento).order_by(Movimento.id.desc()).first().op == 100950
+
+
+def test_parcial_nao_entra_com_o_peso_previsto(carga):
+    def parcial(ws):
+        _parcial(ws)
+        ws.cell(ws.max_row, 9).value, ws.cell(ws.max_row, 16).value = 55, None
+    _corte(carga, parcial)
+    assert _tipos(_atualizar(carga)) == ["CORTE_SEM_PESO"] and _pedidos(100800) == []
+
+
+@pytest.mark.parametrize("kgs", [(100, 60), (100,)])
+def test_duas_linhas_da_op_sem_peso2_esperam(carga, kgs):
+    """O consumo da OP é das duas linhas: sem o PESO2, não se sabe o peso de cada corte."""
+    _corte(carga, lambda ws: (_cortada(ws, 100800, None, pecas=2), _cortada(ws, 100800, None, pecas=1)))
+    _estoque(carga, lambda ws: _baixas(ws, *((100800, k) for k in kgs), saldo=820 - sum(kgs)))
+    rel = _atualizar(carga)
+    assert _pesos_dos_cortes(100800) == [] and set(_tipos(rel)) == {"CORTE_SEM_PESO"}
+
+
+def test_duas_linhas_da_op_cada_baixa_no_seu_corte(carga):
+    from app.models import LiberacaoCorte, Movimento
+    _corte(carga, lambda ws: (_cortada(ws, 100800, 60, pecas=1), _cortada(ws, 100800, 100, pecas=2)))
+    _estoque(carga, lambda ws: _baixas(ws, (100800, 100), (100800, 60), saldo=660))
+    assert _tipos(_atualizar(carga)) == [] and _saldo() == 660
+    with _db() as db:
+        assert sorted((-float(m.kg), float(db.get(LiberacaoCorte, m.liberacao_id).peso_real_kg))
+                      for m in db.query(Movimento).filter_by(op=100800)) == [(60, 60), (100, 100)]
+
+
+def test_linha_cancelada_nao_fica_com_a_baixa_da_outra_linha(carga):
+    def duas(ws):
+        _cortada(ws, 100800, None)
+        ws.cell(ws.max_row, 15).value = "CANCELADA"
+        _cortada(ws, 100800, 40)
+    _corte(carga, duas)
+    _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
+    assert _tipos(_atualizar(carga)) == [] and (_saldo(), _pesos_dos_cortes(100800)) == (780, [40])
+
+
+def test_op_digitada_com_o_numero_de_outra(carga):
+    """A linha entrou como 100900 e era da 100801; no dia da correção entra também a linha certa da 100900."""
+    _corte(carga, lambda ws: _linha_aberta(ws, 100900))
+    _atualizar(carga)
+
+    def corrigir(ws):
+        ws.cell(ws.max_row, 2).value = 100801
+        _linha_aberta(ws, 100900)
+        ws.cell(ws.max_row, 3).value, ws.cell(ws.max_row, 6).value = 19950, 9
+    _corte(carga, corrigir)
+    rel = _atualizar(carga)
+    assert rel["solicitacoes"] == [] and sorted(_tipos(rel)) == ["LINHA_NOVA_DA_OP", "OP_TROCADA"]
+    _trocar_op(100900, 100801)
+    assert [s["op"] for s in _atualizar(carga)["solicitacoes"]] == [100900]
+    assert [p[:2] for p in _pedidos(100801, 100900)] == [(100801, 4), (100900, 9)]
+
+
+def test_op_trocada_no_sistema_com_a_linha_velha_e_a_nova(carga):
+    _corte(carga, lambda ws: _linha_aberta(ws, 100800))
+    _atualizar(carga)
+    _trocar_op(100800, 100810)
+    _corte(carga, lambda ws: _linha_aberta(ws, 100810))
+    rel = _atualizar(carga)
+    assert rel["solicitacoes"] == [] and "OP_TROCADA" in _tipos(rel)
+
+
+def test_pedido_cancelado_e_reativado_na_mesma_linha(carga):
+    _corte(carga, lambda ws: (_linha_aberta(ws, 100800), ws.cell(ws.max_row, 15, "CANCELADA")))
+    _atualizar(carga)
+    _corte(carga, lambda ws: ws.cell(ws.max_row, 15, "EM PROCESSO"))
+    assert [s["op"] for s in _atualizar(carga)["solicitacoes"]] == [100800]
+    assert _atualizar(carga)["solicitacoes"] == []
+    _corte(carga, lambda ws: ws.cell(ws.max_row, 15, "CANCELADA"))
+    assert _tipos(_atualizar(carga)) == ["CANCELADO_NA_PLANILHA"]
+
+
+def test_pedido_cancelado_no_sistema_nao_volta(carga):
+    from app.models import SolicitacaoCorte
+    _corte(carga, lambda ws: _linha_aberta(ws, 100800))
+    _atualizar(carga)
+    with _db() as db:
+        db.query(SolicitacaoCorte).filter_by(op=100800).one().situacao = "CANCELADA"
+        db.commit()
+    assert _atualizar(carga)["solicitacoes"] == [] and len(_pedidos(100800)) == 1
+
+
+def test_pedido_cancelado_e_refeito_em_outra_linha(carga):
+    from app.models import SolicitacaoCorte
+    _corte(carga, lambda ws: _linha_aberta(ws, 100800))
+    _atualizar(carga)
+    _corte(carga, lambda ws: (ws.cell(ws.max_row, 15, "CANCELADA"), _linha_aberta(ws, 100800),
+                              ws.cell(ws.max_row, 6, 6)))
+    rel = _atualizar(carga)
+    assert sorted(_tipos(rel)) == ["CANCELADO_NA_PLANILHA", "LINHA_NOVA_DA_OP"]
+    assert "Entra sozinho" in next(x["texto"] for x in rel["conferir"] if x["tipo"] == "LINHA_NOVA_DA_OP")
+    with _db() as db:                                 # a pessoa cancela o pedido antigo
+        db.query(SolicitacaoCorte).filter_by(op=100800).one().situacao = "CANCELADA"
+        db.commit()
+    rel = _atualizar(carga)
+    assert [(s["op"], s["pecas"]) for s in rel["solicitacoes"]] == [(100800, 6)] and _tipos(_atualizar(carga)) == []
+
+
+def test_uma_das_duas_linhas_da_op_cancelada(carga):
+    _corte(carga, lambda ws: (_linha_aberta(ws, 100800), _linha_aberta(ws, 100800), ws.cell(ws.max_row, 6, 6)))
+    _atualizar(carga)
+    _corte(carga, lambda ws: ws.cell(ws.max_row, 15, "CANCELADA"))
+    assert _tipos(_atualizar(carga)) == ["CANCELADO_NA_PLANILHA"]
+
+
+@pytest.mark.parametrize("linhas", [1, 2])
+def test_linha_do_pedido_apagada_avisa(carga, linhas):
+    _corte(carga, lambda ws: [_linha_aberta(ws, 100800) for _ in range(linhas)])
+    _atualizar(carga)
+    _corte(carga, lambda ws: ws.delete_rows(ws.max_row))
+    assert _tipos(_atualizar(carga)) == ["PEDIDO_SAIU_DA_PLANILHA"]
+
+
+@pytest.mark.parametrize("caso", ["linha copiada", "outra remessa"])
+def test_sa_a_mais_que_o_corte_da_op(carga, caso):
+    """Um corte de 4 peças, que já tem o SA: o segundo SA não tem corte."""
+    _corte(carga, lambda ws: _cortada(ws, 100800, 40))
+    _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
+    _sas(carga, lambda ws: _sa(ws, 100800, 40, 40001))
+    _atualizar(carga)
+    _sas(carga, lambda ws: _sa(ws, 100800, 40 if caso == "linha copiada" else 42, 40001))
+    rel = _atualizar(carga)
+    assert (_sas_no_sistema(100800), _tipos(rel)) == ([(100800, 40001, 4, 40.0, True)], ["SA_A_MAIS_NA_PLANILHA"])
+
+
+def test_op_do_sa_corrigida_com_outro_sa_de_mesmo_codigo_na_op_antiga(carga):
+    """O SA da 100802 foi digitado na 100801; no dia seguinte a OP é corrigida e entra a linha certa da 100801."""
+    _corte(carga, lambda ws: (_cortada(ws, 100801, 55), _cortada(ws, 100802, 40)))
+    _estoque(carga, lambda ws: _baixas(ws, (100801, 55), (100802, 40), saldo=725))
+    _sas(carga, lambda ws: _sa(ws, 100801, 40, 40001))
+    _atualizar(carga)
+    _sas(carga, lambda ws: (ws.cell(ws.max_row, 2, 100802), _sa(ws, 100801, 55, 40001)))
+    rel = _atualizar(carga)
+    assert (_sas_no_sistema(100801, 100802), _tipos(rel)) == ([(100801, 40001, 4, 40.0, True)], ["SA_MUDOU_DE_OP"])
+
+
+def test_conteiner_do_sa_digitado_com_espaco(carga):
+    _corte(carga, lambda ws: _cortada(ws, 100800, 40))
+    _estoque(carga, lambda ws: _baixas(ws, (100800, 40), saldo=780))
+    _sas(carga, lambda ws: _sa(ws, 100800, 40, 40001, ct="CH 33K"))
+    _atualizar(carga)
+    assert _sas_no_sistema(100800) == [(100800, 40001, 4, 40.0, True)]
 
 
 def test_limite_recusa_a_planilha_errada(base, tmp_path):  # noqa: F811

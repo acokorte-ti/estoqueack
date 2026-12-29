@@ -15,6 +15,7 @@ from app.domain.formato import kg_br, pct_br
 from app.domain.validacao import Nivel, Resultado
 from app.integrations.mega import fabrica
 from app.integrations.mega.consultas import LIMITE_BUSCA_SA
+from app.integrations.mega.gateway import SituacaoSa
 from app.models import CadastroSa, CopItem, Lote, NfTransferencia, SolicitacaoCorte, Usuario
 
 from . import auditoria
@@ -303,6 +304,8 @@ def informar_codigo(db: Session, sa_id: int, codigo: int, confirmacoes: dict[str
     primeira_vez = sa.situacao in ("PENDENTE", "PREPARADO")
     sa.sa_codigo, sa.situacao, sa.informado_em = codigo, "AGUARDANDO_MEGA", agora()
     # código novo ou corrigido: o que o Mega disse do código anterior não vale mais
+    if codigo != antes:
+        _limpar_do_mega(sa)
     sa.dados_extra = {k: v for k, v in (sa.dados_extra or {}).items() if k != "mega"} or None
     sa.confirmacoes = {**(sa.confirmacoes or {}), **conf} or None
     _marcar_alteracao(db, sa)
@@ -314,6 +317,30 @@ def informar_codigo(db: Session, sa_id: int, codigo: int, confirmacoes: dict[str
     verificar(db, [sa])
     db.commit()
     return sa
+
+
+def _preencher_do_mega(sa: CadastroSa, st: SituacaoSa) -> None:
+    """Descrição, NCM e IPI do cadastro do produto no Mega, só no que está vazio (SA novo não tem histórico). Vale
+    assim que o código existe, sem esperar a entrada da carga: a listagem para faturamento sai antes da NF
+    (2026-12-29). `do_mega` guarda o que veio de lá, para sair se o código for corrigido."""
+    lidos = {"sa_descricao": st.descricao, "ncm": st.ncm,
+             "ipi": f"{st.ipi_pct / 100:.4g}" if st.ipi_pct is not None else None}
+    novos = {c: v for c, v in lidos.items() if v and not getattr(sa, c)}
+    if not novos:
+        return
+    for c, v in novos.items():
+        setattr(sa, c, v)
+    extra = sa.dados_extra or {}
+    sa.dados_extra = {**extra, "do_mega": {**(extra.get("do_mega") or {}), **novos}}
+
+
+def _limpar_do_mega(sa: CadastroSa) -> None:
+    """Código corrigido: o que foi preenchido pelo cadastro do código anterior sai (o que alguém mudou à mão fica)."""
+    extra = dict(sa.dados_extra or {})
+    for c, v in (extra.pop("do_mega", None) or {}).items():
+        if getattr(sa, c) == v:
+            setattr(sa, c, None)
+    sa.dados_extra = extra or None
 
 
 def verificar(db: Session, sas: list[CadastroSa]) -> dict[str, Any]:
@@ -336,15 +363,16 @@ def verificar(db: Session, sas: list[CadastroSa]) -> dict[str, Any]:
             except Exception as e:  # noqa: BLE001
                 return {"verificados": 0, "confirmados": confirmados, "falta_precificador": falta_rs,
                         "erro": f"Erro no Mega ({type(e).__name__})"}
+            # a leitura do Mega demora: relê a linha travada para não apagar o PREÇO/KG ou o código gravado nesse tempo
+            codigo = sa.sa_codigo
+            db.refresh(sa, with_for_update=True)
+            if sa.situacao != "AGUARDANDO_MEGA" or sa.sa_codigo != codigo:
+                continue
             sa.verificado_mega_em = agora()
+            if st is not None and st.existe:
+                _preencher_do_mega(sa, st)
             if not (st is not None and st.existe and st.ativo is not False and st.qtd_entrada > 0):
                 continue
-            if st.descricao and not sa.sa_descricao:
-                sa.sa_descricao = st.descricao
-            if st.ncm and not sa.ncm:
-                sa.ncm = st.ncm
-            if st.ipi_pct is not None and not sa.ipi:
-                sa.ipi = f"{st.ipi_pct / 100:.4g}"
             sa.dados_extra = {**(sa.dados_extra or {}),
                               "mega": {"qtd_entrada": st.qtd_entrada, "nf_entrada": st.nf_entrada,
                                        "ncm": st.ncm, "ipi_pct": st.ipi_pct}}

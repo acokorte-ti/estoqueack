@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import Config
 from app.domain import corte, regras
 from app.domain.formato import kg_br, pct_br
-from app.domain.medidas import chave_multiplo, interpretar
+from app.domain.medidas import chave_multiplo, faixa_comprimento, interpretar
 from app.domain.validacao import Nivel, Ocorrencia, Resultado
 from app.integrations.mega.consultas import SITUACOES_OP
 from app.models import (CadastroSa, Conteiner, CorteItu, ItemMP, LiberacaoCorte, Liga, LigaEquivalente, Lote,
@@ -81,10 +81,24 @@ def _bitola_lote(lote: Lote) -> corte.Dimensoes | None:
 
 def comprimento_do_item(it: ItemMP) -> float | None:
     """Comprimento informado na descrição do item (ex.: 'H13 70x610x3905', 'Ø90X2425'); None se não houver.
-    Múltiplo fica de fora: o comprimento dele é o do múltiplo, não o da barra (proposta, 2026-11-17)."""
+    Múltiplo fica de fora: o comprimento dele é o do múltiplo, não o da barra (proposta, 2026-11-17).
+    Faixa ('2000-6000') vale pelo maior: o lote tem barras até esse comprimento (Eduardo, 2026-12-30, OP que não achava
+    o A8 MOD 9,5x300x2000-6000 para uma peça de 3100)."""
     if it.formato == "RETO" or chave_multiplo(it.descricao, it.comprimento_fixado):
         return None
-    return interpretar(it.descricao or "").comprimento
+    faixa = faixa_comprimento(it.descricao, it.formato)
+    return faixa[1] if faixa else interpretar(it.descricao or "").comprimento
+
+
+def aviso_faixa_comprimento(it: ItemMP, comprimento_peca: float | None) -> str | None:
+    """Lote com barras de vários comprimentos em que a peça só cabe nas maiores: conferir se há uma que sirva."""
+    if not comprimento_peca or comprimento_do_item(it) is None:
+        return None
+    faixa = faixa_comprimento(it.descricao, it.formato)
+    if faixa is None or regras.maior_que_peca(faixa[0], comprimento_peca):
+        return None
+    menor, maior, peca = (f"{v:g}".replace(".", ",") for v in (*faixa, float(comprimento_peca)))
+    return f"O lote tem barras de {menor} a {maior} mm: confira se há barra maior que a peça ({peca} mm)."
 
 
 def ligas_equivalentes(db: Session, liga_id: int) -> set[int]:
@@ -231,6 +245,9 @@ def _calcular_item(db: Session, cfg: Config, e: SolicitacaoEntrada, it: ItemEntr
     if b is not None and acabada is not None:
         r.juntar(regras.validar_bitola(b.espessura, b.largura, b.diametro, acabada.espessura, acabada.largura,
                                        acabada.diametro, comprimento_do_item(lote.item), acabada.comprimento))
+        aviso = aviso_faixa_comprimento(lote.item, acabada.comprimento)
+        if aviso and regras.maior_que_peca(comprimento_do_item(lote.item), acabada.comprimento):
+            r.adicionar("COMPRIMENTO_EM_FAIXA", Nivel.ALERTA, aviso, lote=lote.codigo)
     if calc.peso_previsto_kg and calc.peso_peca_kg:
         r.juntar(regras.validar_sobremetal(calc.peso_previsto_kg, calc.peso_peca_kg,
                                            parametro(db, "TOLERANCIA_SOBREMETAL_PCT", cfg)))

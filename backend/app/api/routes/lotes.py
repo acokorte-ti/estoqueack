@@ -17,7 +17,8 @@ from app.services import movimentos as mov
 from app.domain import regras
 from app.domain.medidas import chave_multiplo
 from app.services.base import lote_visivel, so_rj_no_rio
-from app.services.solicitacoes import comprimento_do_item, ligas_equivalentes, ligas_variacao_mod, variacao_mod
+from app.services.solicitacoes import (aviso_faixa_comprimento, comprimento_do_item, ligas_equivalentes,
+                                       ligas_variacao_mod, variacao_mod)
 
 router = APIRouter(prefix="/lotes", tags=["estoque"])
 
@@ -139,6 +140,7 @@ def compativeis(liga: str, formato: Literal["RETANGULAR", "REDONDO"] = "RETANGUL
             comp_lote = comprimento_do_item(it)
             if comp_lote and comprimento and not regras.maior_que_peca(comp_lote, comprimento):
                 continue
+            aviso = aviso_faixa_comprimento(it, comprimento)
         disponivel = round(float(l.saldo_kg) - res.get(l.id, 0.0), 3)
         if disponivel <= 0:
             continue

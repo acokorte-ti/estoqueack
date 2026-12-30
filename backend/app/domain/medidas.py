@@ -256,6 +256,13 @@ def comprimento_texto(descricao: str | None, formato: str) -> str | None:
     return "".join(_n(x) if i % 2 == 0 else ("-" if x == "~" else x) for i, x in enumerate(partes))
 
 
+def faixa_comprimento(descricao: str | None, formato: str) -> tuple[float, float] | None:
+    """(menor, maior) quando o comprimento é faixa ou lista: 'A8 MOD 33x105x2800-6000' → (2800, 6000), ou seja, o lote
+    tem barras de vários comprimentos. None sem comprimento ou com um comprimento só."""
+    valores = [_num(v) for v in re.findall(_NUM, comprimento_texto(descricao, formato) or "")]
+    return (min(valores), max(valores)) if len(valores) > 1 else None
+
+
 def chave_material(m: Medida, descricao: str | None = None, comprimento_fixado: str | None = None,
                    comprimento: str | None = None, mesma_linha: dict[str, str] | None = None) -> ChaveMaterial:
     """`comprimento` (opcional) substitui o da descrição: P29, comprimento do HISTORICO do mesmo contêiner.
